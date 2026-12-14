@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/mab-go/nmea"
 	"github.com/mab-go/nmea/internal/nmeatest"
@@ -178,23 +179,27 @@ func FuzzParse(f *testing.F) {
 
 func ExampleParse() {
 	lines := []string{
+		"$GNRMC,091232.000,A,4813.0535,N,00824.8697,E,0.00,0.00,101015,,,A,V*06",
 		"$GNGGA,092725.00,4717.11399,N,00833.91590,E,1,08,1.01,499.6,M,48.0,M,,*45",
-		"$GNGSA,A,3,80,71,73,79,69,,,,,,,,1.83,1.09,1.47,2*09",
-		"$GNGLL,4717.11364,N,00833.91565,E,092321.00,A,A*7E",
+		"$GBGSV,1,1,04,09,22,048,13,20,15,298,09,25,43,063,08,32,69,319,11,B*02",
 		"$GPTXT,01,01,02,ANTSTATUS=OK*3B",
 		"$GNGLL,4717.11364,N,00833.91565,E,092321.00,A,A*00",
 	}
 
 	for _, line := range lines {
-		s, err := nmea.Parse(line)
+		s, err := nmea.Parse(line) // a trailing "\r\n" is fine
 
 		switch v := s.(type) {
+		case *rmc.RMC:
+			when := v.Date.V.Time(v.FixTime.V)
+			fmt.Printf("%s RMC: %.6f, %.6f at %s, %v knots\n", v.Talker, v.Latitude.V, v.Longitude.V,
+				when.Format(time.RFC3339), v.SpeedKnots)
 		case *gga.GGA:
-			fmt.Printf("%s GGA: %.5f, %.5f, %v satellites\n", v.Talker, v.Latitude.V, v.Longitude.V, v.SatCount)
-		case *gsa.GSA:
-			fmt.Printf("%s GSA: %v fix, HDOP %v\n", v.Talker, v.FixMode, v.HDOP)
-		case *gll.GLL:
-			fmt.Printf("%s GLL: status %v at %v\n", v.Talker, v.DataStatus, v.FixTime)
+			fmt.Printf("%s GGA: fix quality %v, %v satellites, altitude %v m\n", v.Talker, v.FixQuality, v.SatCount,
+				v.Altitude)
+		case *gsv.GSV:
+			fmt.Printf("%s GSV: %d of %d satellites in view, signal ID %v\n", v.Talker, len(v.Satellites),
+				v.SatellitesInView, v.SignalID)
 		default:
 			switch {
 			case errors.Is(err, sentence.ErrUnsupportedType):
@@ -205,9 +210,9 @@ func ExampleParse() {
 		}
 	}
 	// Output:
-	// GN GGA: 47.28523, 8.56527, 8 satellites
-	// GN GSA: 3 fix, HDOP 1.09
-	// GN GLL: status A at 092321.000
+	// GN RMC: 48.217558, 8.414495 at 2015-10-10T09:12:32Z, 0 knots
+	// GN GGA: fix quality 1, 8 satellites, altitude 499.6 m
+	// GB GSV: 4 of 4 satellites in view, signal ID 11
 	// skipped: unsupported sentence type: "GPTXT"
 	// rejected: checksum mismatch: calculated checksum value "7E" does not match sentence-specified value of "00"
 }
