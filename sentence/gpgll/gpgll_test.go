@@ -93,6 +93,27 @@ var goodTestData = map[string]testVec{
 			Mode:       InvalidMode,
 		},
 	},
+	// Classic NMEA 1.5 example: position only, no time, status, or mode
+	"NMEA 1.5 [position only]": {
+		input: "$GPGLL,3751.65,S,14507.36,E*77",
+		expected: GPGLL{
+			Latitude:   3751.65,
+			NorthSouth: South,
+			Longitude:  14507.36,
+			EastWest:   East,
+		},
+	},
+	// Scenario: position and time but no status
+	"Position and time only": {
+		input: "$GPGLL,4916.45,N,12311.12,W,225444*5C",
+		expected: GPGLL{
+			Latitude:   4916.45,
+			NorthSouth: North,
+			Longitude:  12311.12,
+			EastWest:   West,
+			FixTime:    sentence.NMEATime{Hour: 22, Minute: 54, Second: 44},
+		},
+	},
 	// Classic NMEA 2.0 example: the Mode field (added in NMEA 2.3) is absent
 	"NMEA 2.0 [no Mode field]": {
 		input: "$GPGLL,4916.45,N,12311.12,W,225444,A*31",
@@ -256,10 +277,31 @@ func TestParse_lineTerminators(t *testing.T) {
 	}
 }
 
+func TestParse_modes(t *testing.T) {
+	tests := map[string]Mode{
+		"$GPGLL,4916.45,N,12311.12,W,225444,A,A*5C": AutonomousMode,
+		"$GPGLL,4916.45,N,12311.12,W,225444,A,S*4E": SimulatorMode,
+		"$GPGLL,4916.45,N,12311.12,W,225444,A,F*5B": FloatRTKMode,
+		"$GPGLL,4916.45,N,12311.12,W,225444,A,R*4F": RTKMode,
+		"$GPGLL,4916.45,N,12311.12,W,225444,A,P*4D": PreciseMode,
+	}
+	for input, expected := range tests {
+		t.Run(expected.String(), func(t *testing.T) {
+			actual, err := Parse(input)
+			if err != nil {
+				t.Fatalf("parsing failed: %v", err)
+			}
+			if actual.Mode != expected {
+				t.Errorf("Mode should have been %v but was %v", expected, actual.Mode)
+			}
+		})
+	}
+}
+
 func TestParse_truncated(t *testing.T) {
-	// Even NMEA 2.0 sentences have a DataStatus field ([6]); without it the sentence is invalid.
-	_, err := Parse("$GPGLL,4916.45,N,12311.12,W,225444*5C")
-	expected := "sentence segment [6] is out of range (sentence has 6 segments)"
+	// The position (elements [1]-[4]) is required in every NMEA version.
+	_, err := Parse("$GPGLL,4916.45,N,12311.12*0A")
+	expected := "sentence segment [4] is out of range (sentence has 4 segments)"
 	if err == nil || err.Error() != expected {
 		t.Errorf("error should have been %q but was %v", expected, err)
 	}

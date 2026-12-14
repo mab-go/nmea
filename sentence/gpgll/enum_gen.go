@@ -256,11 +256,11 @@ func (i *DataStatus) UnmarshalText(text []byte) error {
 	return err
 }
 
-const _ModeName = "ADEMN"
+const _ModeName = "ADEMNSFRP"
 
-var _ModeIndex = [...]uint8{0, 1, 2, 3, 4, 5}
+var _ModeIndex = [...]uint8{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}
 
-const _ModeLowerName = "ademn"
+const _ModeLowerName = "ademnsfrp"
 
 func (i Mode) String() string {
 	i -= 1
@@ -279,9 +279,13 @@ func _ModeNoOp() {
 	_ = x[EstimatedMode-(3)]
 	_ = x[ManualInputMode-(4)]
 	_ = x[InvalidMode-(5)]
+	_ = x[SimulatorMode-(6)]
+	_ = x[FloatRTKMode-(7)]
+	_ = x[RTKMode-(8)]
+	_ = x[PreciseMode-(9)]
 }
 
-var _ModeValues = []Mode{AutonomousMode, DifferentialMode, EstimatedMode, ManualInputMode, InvalidMode}
+var _ModeValues = []Mode{AutonomousMode, DifferentialMode, EstimatedMode, ManualInputMode, InvalidMode, SimulatorMode, FloatRTKMode, RTKMode, PreciseMode}
 
 var _ModeNameToValueMap = map[string]Mode{
 	_ModeName[0:1]:      AutonomousMode,
@@ -294,6 +298,14 @@ var _ModeNameToValueMap = map[string]Mode{
 	_ModeLowerName[3:4]: ManualInputMode,
 	_ModeName[4:5]:      InvalidMode,
 	_ModeLowerName[4:5]: InvalidMode,
+	_ModeName[5:6]:      SimulatorMode,
+	_ModeLowerName[5:6]: SimulatorMode,
+	_ModeName[6:7]:      FloatRTKMode,
+	_ModeLowerName[6:7]: FloatRTKMode,
+	_ModeName[7:8]:      RTKMode,
+	_ModeLowerName[7:8]: RTKMode,
+	_ModeName[8:9]:      PreciseMode,
+	_ModeLowerName[8:9]: PreciseMode,
 }
 
 var _ModeNames = []string{
@@ -302,6 +314,10 @@ var _ModeNames = []string{
 	_ModeName[2:3],
 	_ModeName[3:4],
 	_ModeName[4:5],
+	_ModeName[5:6],
+	_ModeName[6:7],
+	_ModeName[7:8],
+	_ModeName[8:9],
 }
 
 // ModeString retrieves an enum value from the enum constants string name.

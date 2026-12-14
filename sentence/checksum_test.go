@@ -109,8 +109,16 @@ func TestVerifyChecksum_errorKinds(t *testing.T) {
 		"Two Checksums":          {input: "$GPGLL,4916.45,N,12311.12,W,225444,A*31*31", want: ErrMalformedSentence},
 		"Trailing Space":         {input: "$GPGLL,4916.45,N,12311.12,W,225444,A*31 ", want: ErrMalformedSentence},
 		"Mismatch":               {input: "$GPGLL,4916.45,N,12311.12,W,225444,A*32", want: ErrChecksumMismatch},
-		// The checksum is calculated over bytes, not runes: 0xE9 alone has checksum E9.
-		"Non-ASCII Byte": {input: "$\xe9*E9"},
+		// Bytes outside printable ASCII and reserved delimiters are rejected even when the
+		// (byte-wise) checksum matches; "$" or "!" in the body usually means two sentences ran
+		// together on a noisy line.
+		"Non-ASCII Byte":          {input: "$\xe9*E9", want: ErrMalformedSentence},
+		"NUL Byte":                {input: "$A\x00B*03", want: ErrMalformedSentence},
+		"Tab":                     {input: "$A\tB*0A", want: ErrMalformedSentence},
+		"Embedded CR":             {input: "$A\rB*0E", want: ErrMalformedSentence},
+		"Start Delimiter in Body": {input: "$GPGSA,A,3,03,22,,,,,,,,,,,1.8,0.8,1.6,$!*1E", want: ErrMalformedSentence},
+		"Bang in Body":            {input: "$A!B*22", want: ErrMalformedSentence},
+		"Hex Escape Allowed":      {input: "$A^2CB*2C"},
 	}
 	for title, tt := range tests {
 		t.Run(title, func(t *testing.T) {
@@ -132,6 +140,19 @@ func TestVerifyChecksum_errorKinds(t *testing.T) {
 func TestVerifyChecksum_nonHexMessage(t *testing.T) {
 	err := VerifyChecksum("$GPGLL,4916.45,N,12311.12,W,225444,A*ZZ")
 	expected := "malformed sentence: checksum \"ZZ\" is not a 2-digit hexadecimal number"
+	if err == nil || err.Error() != expected {
+		t.Errorf("error should have been %q but was %v", expected, err)
+	}
+}
+
+func TestVerifyChecksum_invalidCharacterMessage(t *testing.T) {
+	err := VerifyChecksum("$A\xc3B*C0")
+	if expected := "malformed sentence: invalid character \"\\xc3\" at position 2"; err == nil || err.Error() != expected {
+		t.Errorf("error should have been %q but was %v", expected, err)
+	}
+
+	err = VerifyChecksum("$GPGGA,1$GPGLL,2*21")
+	expected := "malformed sentence: invalid character \"$\" at position 8"
 	if err == nil || err.Error() != expected {
 		t.Errorf("error should have been %q but was %v", expected, err)
 	}
