@@ -5,13 +5,20 @@ import (
 	"fmt"
 )
 
-// Sentinel errors returned (wrapped) by this package and its sub-packages. Test for them with
-// [errors.Is]; every error a Parse function returns wraps exactly one of these or is a
-// [*ParsingError].
+// Sentinel errors returned (wrapped) by the parsers in this module. Test for them with [errors.Is].
+//
+// Every error a Parse function returns falls into exactly one of these categories:
+//
+//   - The sentence is not framed as "$<body>*hh": it wraps ErrMalformedSentence.
+//   - The checksum does not match: it wraps ErrChecksumMismatch.
+//   - nmea.Parse does not support the sentence type: it wraps ErrUnsupportedType.
+//   - The sentence is of the wrong type for the parser: it is a [*ParsingError] for segment [0]
+//     that wraps ErrUnexpectedType.
+//   - A field is invalid or missing: it is any other [*ParsingError].
 var (
 	// ErrMalformedSentence indicates that the input is not framed as an NMEA sentence: it does not
-	// begin with "$", it has no "*hh" checksum suffix, or the checksum is not two hexadecimal
-	// digits.
+	// begin with "$", it has no "*hh" checksum suffix, its checksum is not two hexadecimal digits,
+	// or its body contains a byte that is not printable ASCII or is a reserved "$" or "!".
 	ErrMalformedSentence = errors.New("malformed sentence")
 
 	// ErrChecksumMismatch indicates that the checksum calculated over the sentence body does not
@@ -19,9 +26,13 @@ var (
 	ErrChecksumMismatch = errors.New("checksum mismatch")
 
 	// ErrUnexpectedType indicates that a well-formed sentence is not of the type the parser
-	// expected, e.g. a GPGLL sentence passed to gpgga.Parse. The returned error is a
-	// [*ParsingError] for segment [0] that wraps ErrUnexpectedType.
+	// expected, e.g. a GLL sentence passed to gga.Parse. The returned error is a [*ParsingError]
+	// for segment [0] that wraps ErrUnexpectedType.
 	ErrUnexpectedType = errors.New("unexpected sentence type")
+
+	// ErrUnsupportedType indicates that nmea.Parse was given a well-formed sentence of a type this
+	// module does not parse, such as TXT or a proprietary ("$P...") sentence.
+	ErrUnsupportedType = errors.New("unsupported sentence type")
 )
 
 // ParsingError describes a problem with one segment (comma-separated field) of an otherwise
@@ -32,8 +43,9 @@ var (
 //		fmt.Println("bad segment:", pe.Segment)
 //	}
 type ParsingError struct {
-	// Segment is the zero-based index of the offending segment; segment [0] is the sentence type.
-	Segment int8
+	// Segment is the zero-based index of the offending segment; segment [0] is the sentence's
+	// address field (talker and type, e.g. "GPGGA").
+	Segment int
 
 	// Message describes what was wrong with the segment.
 	Message string

@@ -1,7 +1,7 @@
-package gpgsa
+package gsa
 
-// SelectionMode indicates whether satellite selection is automatic or manual.
-// It can be either "A" or "M".
+// SelectionMode indicates whether the receiver selects satellites automatically ("A") or manually
+// ("M"). The zero value means the field was empty.
 type SelectionMode int
 
 const (
@@ -12,7 +12,8 @@ const (
 	ManualSelectionMode // M
 )
 
-// FixMode indicates the type of GPS fix: no fix, 2D, or 3D.
+// FixMode indicates whether a fix is unavailable ("1"), 2D ("2"), or 3D ("3"). The zero value means
+// the field was empty.
 type FixMode int
 
 const (

@@ -3,6 +3,8 @@ package sentence
 import (
 	"errors"
 	"fmt"
+	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -129,4 +131,51 @@ func TestVerifyChecksum_invalidCharacterMessage(t *testing.T) {
 	if err == nil || err.Error() != expected {
 		t.Errorf("error should have been %q but was %v", expected, err)
 	}
+}
+
+// framedSentence matches a sentence that VerifyChecksum must accept as framed: "$", a body of
+// printable ASCII other than "$", "!" and "*", then "*" and two hexadecimal digits.
+var framedSentence = regexp.MustCompile(`^\$([\x20\x22\x23\x25-\x29\x2B-\x7E]*)\*([0-9A-Fa-f]{2})$`)
+
+// expectedChecksumError is an independent model of VerifyChecksum: it returns the sentinel error
+// that VerifyChecksum(s) should wrap, or nil if s is valid.
+func expectedChecksumError(s string) error {
+	m := framedSentence.FindStringSubmatch(strings.TrimRight(s, "\r\n"))
+	if m == nil {
+		return ErrMalformedSentence
+	}
+
+	var sum byte
+	for i := range len(m[1]) {
+		sum ^= m[1][i]
+	}
+
+	if fmt.Sprintf("%02X", sum) != strings.ToUpper(m[2]) {
+		return ErrChecksumMismatch
+	}
+
+	return nil
+}
+
+func FuzzVerifyChecksum(f *testing.F) {
+	for _, fixtures := range [][]fixture{goodFixtures, badChecksumFixtures, malformedFixtures} {
+		for _, fx := range fixtures {
+			f.Add(fx.sentence)
+		}
+	}
+
+	f.Fuzz(func(t *testing.T, s string) {
+		err := VerifyChecksum(s)
+
+		wantErr := expectedChecksumError(s)
+
+		switch {
+		case wantErr == nil && err != nil:
+			t.Fatalf("VerifyChecksum(%q) should succeed but returned %v", s, err)
+		case wantErr != nil && !errors.Is(err, wantErr):
+			t.Fatalf("VerifyChecksum(%q) should return an error wrapping %v but returned %v", s, wantErr, err)
+		case errors.Is(err, ErrMalformedSentence) && errors.Is(err, ErrChecksumMismatch):
+			t.Fatalf("VerifyChecksum(%q) returned an error in two categories: %v", s, err)
+		}
+	})
 }

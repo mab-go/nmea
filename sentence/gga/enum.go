@@ -1,30 +1,7 @@
-package gpgga
+package gga
 
-// NorthSouth indicates the hemisphere in which a latitude value resides. It can be either
-// "N" or "S".
-type NorthSouth int
-
-const (
-	// North represents the northern hemisphere.
-	North NorthSouth = iota + 1 // N
-
-	// South represents the southern hemisphere.
-	South // S
-)
-
-// EastWest indicates the hemisphere in which a longitude value resides. It can be either
-// "E" or "W".
-type EastWest int
-
-const (
-	// East represents the eastern hemisphere.
-	East EastWest = iota + 1 // E
-
-	// West represents the western hemisphere.
-	West // W
-)
-
-// FixQuality indicates the type/quality of a GPS fix.
+// FixQuality indicates the type of a fix (element [6] of a GGA sentence). The zero value means
+// the field was empty.
 type FixQuality int
 
 const (
@@ -56,4 +33,4 @@ const (
 	SimulationFixQuality // 8
 )
 
-//go:generate go run github.com/dmarkham/enumer@v1.7.2 -type=NorthSouth,EastWest,FixQuality -text -linecomment -transform=first-upper -output=enum_gen.go
+//go:generate go run github.com/dmarkham/enumer@v1.7.2 -type=FixQuality -text -linecomment -transform=first-upper -output=enum_gen.go

@@ -9,9 +9,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/mab-go/nmea?style=flat&labelColor=555555" alt="License: MIT" /></a>
 </p>
 
-A Go library for parsing NMEA 0183 sentences. Verify checksums, extract typed
-fields, and decode sentence types like GPGGA and GPGLL into structured Go
-values.
+A Go library for parsing NMEA 0183 sentences. It verifies checksums and
+decodes GGA, GLL and GSA sentences from any talker (`$GPGGA`, `$GNGGA`, …)
+into typed Go values, with positions in signed decimal degrees.
 
 ---
 
@@ -19,18 +19,30 @@ values.
 
 ```go
 import (
+    "errors"
     "fmt"
-    "log"
 
-    "github.com/mab-go/nmea/sentence/gpgga"
+    "github.com/mab-go/nmea"
+    "github.com/mab-go/nmea/sentence"
+    "github.com/mab-go/nmea/sentence/gga"
+    "github.com/mab-go/nmea/sentence/gsa"
 )
 
-fix, err := gpgga.Parse("$GPGGA,174800.864,4002.741,N,07618.550,W,1,12,1.0,0.0,M,0.0,M,,*70")
-if err != nil {
-    log.Fatal(err)
+s, err := nmea.Parse("$GNGGA,092725.00,4717.11399,N,00833.91590,E,1,08,1.01,499.6,M,48.0,M,,*45")
+switch v := s.(type) {
+case *gga.GGA:
+    fmt.Printf("%.5f, %.5f, %v satellites\n", v.Latitude.V, v.Longitude.V, v.SatCount)
+case *gsa.GSA:
+    fmt.Printf("%v fix, HDOP %v\n", v.FixMode, v.HDOP)
+default:
+    if errors.Is(err, sentence.ErrUnsupportedType) {
+        // A valid sentence of a type this module does not parse: skip it.
+    }
 }
-fmt.Printf("Lat: %f %s, Lon: %f %s\n", fix.Latitude, fix.NorthSouth, fix.Longitude, fix.EastWest)
 ```
+
+Each sentence package also has its own `Parse` (e.g. `gga.Parse`) for when
+you know the type in advance.
 
 ---
 
@@ -46,21 +58,24 @@ Requires Go 1.22 or later. The module has no dependencies.
 
 ## Supported Sentences
 
-| Package          | Sentence | Description                                                                          |
-|------------------|----------|--------------------------------------------------------------------------------------|
-| `sentence/gpgga` | GPGGA    | GPS fix data: time, lat/lon, fix quality, satellite count, HDOP, altitude            |
-| `sentence/gpgll` | GPGLL    | Geographic position: lat/lon, fix time, data status, mode                            |
-| `sentence/gpgsa` | GPGSA    | GPS DOP and active satellites: selection mode, fix mode, PRN list, PDOP/HDOP/VDOP    |
-| `sentence/gpvtg` | GPVTG    | Track made good and ground speed: true/magnetic track, speed in knots and km/h, mode |
+| Package        | Sentence | Description                                                                      |
+|----------------|----------|----------------------------------------------------------------------------------|
+| `sentence/gga` | GGA      | Fix data: time, position, fix quality, satellite count, HDOP, altitude, DGPS     |
+| `sentence/gll` | GLL      | Geographic position: position, fix time, data status, mode                       |
+| `sentence/gsa` | GSA      | DOP and active satellites: selection mode, fix mode, satellite IDs, PDOP/HDOP/VDOP |
 
-The `sentence` package provides lower-level building blocks usable with any
-NMEA 0183 sentence:
+Every package accepts any talker ID and records it in the `Talker` field.
 
-- **`VerifyChecksum`** — validates the `*XX` checksum on a raw sentence string
-- **`SegmentParser`** — splits a sentence into typed fields (`AsFloat64`,
-  `AsInt16`, `AsString`, `AsNMEATime`, and more)
-- **`NMEATime`** — UTC fix time as hour/minute/second/millisecond (no float
-  precision loss)
+### Field values
+
+- Fields a receiver may leave empty (e.g. the position before it has a fix)
+  are `sentence.Optional[T]`: `Valid` is false when the field was empty, so an
+  absent value is never confused with a real zero. `Optional` marshals to JSON
+  `null` when absent.
+- Latitude and longitude are decimal degrees, negative for south and west.
+- Times are `sentence.NMEATime` (UTC hour/minute/second/millisecond, without
+  float precision loss); enums use their zero value for an empty field.
+- Values are range-checked (e.g. latitude at most 90°, DOP at least 0).
 
 ### Errors
 
@@ -68,20 +83,20 @@ Every `Parse` function returns errors you can inspect with `errors.Is` and
 `errors.As`, so a stream reader can decide what to do with each bad line:
 
 ```go
-fix, err := gpgga.Parse(line) // a trailing "\r\n" is fine
+s, err := nmea.Parse(line) // a trailing "\r\n" is fine
 switch {
 case errors.Is(err, sentence.ErrMalformedSentence), errors.Is(err, sentence.ErrChecksumMismatch):
     // Not a valid NMEA sentence (noise, truncation, corruption): skip it.
-case errors.Is(err, sentence.ErrUnexpectedType):
-    // A valid sentence of some other type: route it elsewhere.
+case errors.Is(err, sentence.ErrUnsupportedType):
+    // A valid sentence of a type this module does not parse.
 case err != nil:
     var pe *sentence.ParsingError
     errors.As(err, &pe) // pe.Segment is the index of the offending field
 }
 ```
 
-Fields a receiver leaves empty (e.g. position before it has a fix) parse as
-zero values rather than errors.
+A sentence package's own `Parse` returns a `*sentence.ParsingError` wrapping
+`sentence.ErrUnexpectedType` when given a sentence of another type.
 
 ---
 
