@@ -4,6 +4,15 @@ This file is the authoritative briefing for any AI agent working on this project
 
 ---
 
+## Status: frozen at v1.0.0
+
+The module is feature-complete: six sentence types (GGA, GLL, GSA, GSV, RMC, VTG), a stable API,
+and no planned releases after v1.0.0 (the repository is to be archived). Any later change must keep
+the v1 API and the error contract exactly; adding sentence types or exported identifiers is out of
+scope. The sections below document how the library was built and how to verify a change.
+
+---
+
 ## Project Summary
 
 `mab-go/nmea` is a Go library for parsing NMEA 0183 sentences from GPS and navigation data streams. The module path is `github.com/mab-go/nmea` and the project lives at `/home/matt/Projects/mab-go/nmea`.
@@ -19,7 +28,8 @@ extension workflow — follow the patterns in `sentence/gga/` exactly.
 
 ```
 nmea.go                    — nmea.Parse: dispatches to the sentence packages
-nmea_test.go
+nmea_test.go               — dispatcher tests and ExampleParse (the README Quick Start)
+readme_test.go             — TestReadme: the README Quick Start must equal ExampleParse
 corpus_test.go             — TestCorpus: every line of testdata/corpus must parse (or be an expected failure)
 testdata/corpus/
   README.md                — provenance and license of every log
@@ -64,6 +74,7 @@ tools/
   skills/                  — agent skills (symlinked from .claude/skills)
 .claude/
   skills/                  — symlink → ../.agents/skills/
+CHANGELOG.md               — v1.0.0 release notes, including the breaking changes from pre-1.0 main
 Makefile                   — build, test, lint, fmt, generate, fuzz targets
 .golangci.yaml             — golangci-lint v2 config
 CLAUDE.md                  — symlink → AGENTS.md

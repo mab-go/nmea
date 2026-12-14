@@ -9,41 +9,14 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/mab-go/nmea?style=flat&labelColor=555555" alt="License: MIT" /></a>
 </p>
 
-A Go library for parsing NMEA 0183 sentences. It verifies checksums and
-decodes the six sentences a GNSS receiver sends by default (GGA, GLL, GSA,
-GSV, RMC and VTG) from any talker (`$GPGGA`, `$GNGGA`, …) into typed Go
-values, with positions in signed decimal degrees.
+A Go library for parsing NMEA 0183 sentences: the text protocol that GPS and other GNSS receivers
+use to report position, time and satellite data. It verifies each sentence's checksum and decodes
+the six sentences a receiver sends by default (GGA, GLL, GSA, GSV, RMC and VTG) from any talker
+into typed Go values.
 
----
-
-## Quick Start
-
-```go
-import (
-    "errors"
-    "fmt"
-
-    "github.com/mab-go/nmea"
-    "github.com/mab-go/nmea/sentence"
-    "github.com/mab-go/nmea/sentence/gga"
-    "github.com/mab-go/nmea/sentence/gsa"
-)
-
-s, err := nmea.Parse("$GNGGA,092725.00,4717.11399,N,00833.91590,E,1,08,1.01,499.6,M,48.0,M,,*45")
-switch v := s.(type) {
-case *gga.GGA:
-    fmt.Printf("%.5f, %.5f, %v satellites\n", v.Latitude.V, v.Longitude.V, v.SatCount)
-case *gsa.GSA:
-    fmt.Printf("%v fix, HDOP %v\n", v.FixMode, v.HDOP)
-default:
-    if errors.Is(err, sentence.ErrUnsupportedType) {
-        // A valid sentence of a type this module does not parse: skip it.
-    }
-}
-```
-
-Each sentence package also has its own `Parse` (e.g. `gga.Parse`) for when
-you know the type in advance.
+**Status: feature-complete and frozen at v1.0.0.** The API will not change and no new sentence
+types will be added. For other sentences (AIS, proprietary, …), use
+[github.com/adrianmo/go-nmea](https://github.com/adrianmo/go-nmea).
 
 ---
 
@@ -57,56 +30,156 @@ Requires Go 1.22 or later. The module has no dependencies.
 
 ---
 
-## Supported Sentences
-
-| Package        | Sentence | Description                                                                      |
-|----------------|----------|----------------------------------------------------------------------------------|
-| `sentence/gga` | GGA      | Fix data: time, position, fix quality, satellite count, HDOP, altitude, DGPS     |
-| `sentence/gll` | GLL      | Geographic position: position, fix time, data status, mode                       |
-| `sentence/gsa` | GSA      | DOP and active satellites: selection mode, fix mode, satellite IDs, PDOP/HDOP/VDOP |
-| `sentence/gsv` | GSV      | Satellites in view: ID, elevation, azimuth and SNR of up to 4 satellites per sentence |
-| `sentence/rmc` | RMC      | Recommended minimum data: time, date, position, speed, course, magnetic variation |
-| `sentence/vtg` | VTG      | Course and speed over ground: true and magnetic course, speed in knots and km/h   |
-
-Every package accepts any talker ID and records it in the `Talker` field.
-
-### Field values
-
-- Fields a receiver may leave empty (e.g. the position before it has a fix)
-  are `sentence.Optional[T]`: `Valid` is false when the field was empty, so an
-  absent value is never confused with a real zero. `Optional` marshals to JSON
-  `null` when absent.
-- Latitude and longitude are decimal degrees, negative for south and west.
-- Times are `sentence.NMEATime` (UTC hour/minute/second/millisecond, without
-  float precision loss); enums use their zero value for an empty field.
-- Values are range-checked (e.g. latitude at most 90°, DOP at least 0).
-
-### Errors
-
-Every `Parse` function returns errors you can inspect with `errors.Is` and
-`errors.As`, so a stream reader can decide what to do with each bad line:
+## Quick Start
 
 ```go
-s, err := nmea.Parse(line) // a trailing "\r\n" is fine
-switch {
-case errors.Is(err, sentence.ErrMalformedSentence), errors.Is(err, sentence.ErrChecksumMismatch):
-    // Not a valid NMEA sentence (noise, truncation, corruption): skip it.
-case errors.Is(err, sentence.ErrUnsupportedType):
-    // A valid sentence of a type this module does not parse.
-case err != nil:
-    var pe *sentence.ParsingError
-    errors.As(err, &pe) // pe.Segment is the index of the offending field
+package main
+
+import (
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/mab-go/nmea"
+	"github.com/mab-go/nmea/sentence"
+	"github.com/mab-go/nmea/sentence/gga"
+	"github.com/mab-go/nmea/sentence/gsv"
+	"github.com/mab-go/nmea/sentence/rmc"
+)
+
+func main() {
+	lines := []string{
+		"$GNRMC,091232.000,A,4813.0535,N,00824.8697,E,0.00,0.00,101015,,,A,V*06",
+		"$GNGGA,092725.00,4717.11399,N,00833.91590,E,1,08,1.01,499.6,M,48.0,M,,*45",
+		"$GBGSV,1,1,04,09,22,048,13,20,15,298,09,25,43,063,08,32,69,319,11,B*02",
+		"$GPTXT,01,01,02,ANTSTATUS=OK*3B",
+		"$GNGLL,4717.11364,N,00833.91565,E,092321.00,A,A*00",
+	}
+
+	for _, line := range lines {
+		s, err := nmea.Parse(line) // a trailing "\r\n" is fine
+
+		switch v := s.(type) {
+		case *rmc.RMC:
+			when := v.Date.V.Time(v.FixTime.V)
+			fmt.Printf("%s RMC: %.6f, %.6f at %s, %v knots\n", v.Talker, v.Latitude.V, v.Longitude.V,
+				when.Format(time.RFC3339), v.SpeedKnots)
+		case *gga.GGA:
+			fmt.Printf("%s GGA: fix quality %v, %v satellites, altitude %v m\n", v.Talker, v.FixQuality, v.SatCount,
+				v.Altitude)
+		case *gsv.GSV:
+			fmt.Printf("%s GSV: %d of %d satellites in view, signal ID %v\n", v.Talker, len(v.Satellites),
+				v.SatellitesInView, v.SignalID)
+		default:
+			switch {
+			case errors.Is(err, sentence.ErrUnsupportedType):
+				fmt.Println("skipped:", err)
+			case err != nil:
+				fmt.Println("rejected:", err)
+			}
+		}
+	}
 }
 ```
 
-A sentence package's own `Parse` returns a `*sentence.ParsingError` wrapping
-`sentence.ErrUnexpectedType` when given a sentence of another type.
+This prints:
+
+```
+GN RMC: 48.217558, 8.414495 at 2015-10-10T09:12:32Z, 0 knots
+GN GGA: fix quality 1, 8 satellites, altitude 499.6 m
+GB GSV: 4 of 4 satellites in view, signal ID 11
+skipped: unsupported sentence type: "GPTXT"
+rejected: checksum mismatch: calculated checksum value "7E" does not match sentence-specified value of "00"
+```
+
+It is the package's `ExampleParse`, which `go test` runs. Each sentence package also has its own
+`Parse` (e.g. `rmc.Parse`) for when you know the type in advance.
+
+---
+
+## Supported Sentences
+
+| Package        | Sentence | Contents                                                                              |
+|----------------|----------|---------------------------------------------------------------------------------------|
+| `sentence/gga` | GGA      | Fix data: time, position, fix quality, satellites used, HDOP, altitude, geoid height, DGPS |
+| `sentence/gll` | GLL      | Geographic position: position, time, data status, mode                                |
+| `sentence/gsa` | GSA      | DOP and active satellites: selection mode, fix mode, satellite IDs, PDOP/HDOP/VDOP, system ID |
+| `sentence/gsv` | GSV      | Satellites in view: ID, elevation, azimuth and SNR of up to 4 satellites, signal ID   |
+| `sentence/rmc` | RMC      | Recommended minimum data: time, date, status, position, speed, course, magnetic variation, mode |
+| `sentence/vtg` | VTG      | Course and speed over ground: true and magnetic course, speed in knots and km/h, mode |
+
+- **Talkers:** every package accepts any two-letter talker ID (`GP` GPS, `GN` multi-GNSS, `GL`
+  GLONASS, `GA` Galileo, `GB`/`BD` BeiDou, `GQ` QZSS, …) and records it in the `Talker` field.
+  Proprietary sentences (`$P…`) are not parsed.
+- **NMEA versions:** sentences from NMEA 2.0 to 4.11 parse. Fields that later versions added (mode
+  indicators, RMC navigational status, GSA system ID, GSV signal ID) are read when present and are
+  absent otherwise; extra trailing fields are ignored (except in GSV, where they are ambiguous).
+- **Tested on real data:** 19 receiver logs from the [GPSD](https://gpsd.io) project (u-blox,
+  Quectel, Unicore, SkyTraq, ST, Garmin, SiRF, Magellan, Motorola and others, 2005 to 2026), and
+  cross-checked field by field against go-nmea. See `testdata/corpus` and `tools/crosscheck`.
+
+---
+
+## Field Values
+
+- **Absent is not zero.** A field a receiver may leave empty (the position before a fix, an
+  unknown altitude, …) is a `sentence.Optional[T]`: `Valid` is false when the field was empty, so an
+  absent value is never confused with a real `0`. `Optional` prints as `""` and marshals to JSON
+  `null` when absent. Counters that NMEA never leaves empty (GSV's message numbers) are plain
+  `int`s.
+- **Positions** are decimal degrees, negative for south and west. RMC's magnetic variation is
+  likewise negative for west.
+- **Units** are fixed and named in each field: speeds in knots (VTG also km/h), altitudes in
+  meters, angles in degrees, SNR in dB-Hz. Unit letters in the sentence are checked, not exposed.
+- **Times and dates** are `sentence.NMEATime` (UTC, with milliseconds) and `sentence.NMEADate`
+  (with the two-digit year as sent). `date.Time(t)` combines them into a `time.Time`, reading years
+  80 to 99 as 1980 to 1999 and 00 to 79 as 2000 to 2079.
+- **Enums** (fix quality, data status, mode, …) are named constants whose `String()` is the letter
+  or digit NMEA uses; the zero value means the field was empty.
+- **Validation:** every value with a natural range is checked (latitude at most 90°, minutes below
+  60, course 0 to 360, DOP at least 0, elevation 0 to 90, …), as are dates, unit letters and enum
+  letters. Numbers must be plain decimals. Matching is case-insensitive.
+
+---
+
+## Errors
+
+Every error falls into exactly one category, so a stream reader can decide what to do with each
+line:
+
+| Category    | Test                                                      | Meaning |
+|-------------|-----------------------------------------------------------|---------|
+| malformed   | `errors.Is(err, sentence.ErrMalformedSentence)`           | Not an NMEA sentence: no `$`, no checksum, bad characters, junk after the checksum, two sentences run together |
+| checksum    | `errors.Is(err, sentence.ErrChecksumMismatch)`            | Corrupted in transit |
+| unsupported | `errors.Is(err, sentence.ErrUnsupportedType)`             | A valid sentence of a type this module does not parse (`nmea.Parse` only) |
+| wrong type  | `errors.Is(err, sentence.ErrUnexpectedType)`              | A sentence package's `Parse` was given another type |
+| field       | `errors.As(err, &pe)` with `pe *sentence.ParsingError`    | A field is missing, malformed or out of range: `pe.Segment` is its index, and `pe.Err` the cause, if any |
+
+The wrong-type error is also a `*sentence.ParsingError`, for segment 0. A trailing `\r\n` or `\n`
+is not an error.
+
+---
+
+## Known Limitations
+
+- **Six sentence types.** Everything else, including AIS (`!AIVDM`), proprietary (`$P…`) and NMEA
+  4 tag blocks (`\s:…\`), is reported as unsupported or malformed.
+- **GSV is parsed one sentence at a time.** Combining a group of GSV sentences, and checking the
+  satellites-in-view count against them, is up to the caller (see `gsv.ExampleParse`).
+- **Placeholder values are errors.** Some receivers send impossible values before they have a fix
+  (a SiRF II chipset sends the position `36000.0000,N,72000.0000,E`); these are field errors rather
+  than absent values.
+- **Two-digit years** are kept as sent; `NMEADate.Time` cannot correct the old dates (e.g. 1999)
+  that receivers with a GPS week-rollover bug report.
+- **Legacy forms:** the NMEA 1.x VTG form without unit letters is rejected.
+- **Deliberately lenient:** the 82-character sentence limit is not enforced, and talker IDs, enum
+  letters and units match case-insensitively.
 
 ---
 
 ## Development
 
-First-time setup (installs golangci-lint, goimports, gocyclo into `./bin`):
+First-time setup (installs golangci-lint, goimports, gocyclo and govulncheck into `./bin`):
 
 ```bash
 make setup
@@ -119,7 +192,8 @@ make test         # Run all tests (with -race by default)
 make test:cover   # Tests + HTML coverage report
 make cover:check  # Fail if any package is below 95% coverage (generated code excluded)
 make fuzz         # Run every fuzz target (FUZZTIME=30s each by default)
-make lint         # golangci-lint
+make crosscheck   # Compare every field with go-nmea over the test corpus
+make lint         # golangci-lint (both modules)
 make vuln         # govulncheck
 make fmt          # goimports
 ```
