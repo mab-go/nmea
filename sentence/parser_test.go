@@ -6,8 +6,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/mab-go/nmea/sentence/testhelp"
 )
 
 // referenceSentence is a valid GPGGA sentence used as the base for most
@@ -29,32 +27,11 @@ func mustParse(t *testing.T) *SegmentParser {
 	return p
 }
 
-type parseTestData struct {
-	Title, Sentence, ActualChecksum, AdvertisedChecksum, ErrMsg string
-}
-
-func mapParseTestData(title string, input map[string]interface{}) interface{} {
-	return parseTestData{
-		Title:              title,
-		Sentence:           testhelp.EnsureString(input["Sentence"]),
-		ActualChecksum:     testhelp.EnsureString(input["ActualChecksum"]),
-		AdvertisedChecksum: testhelp.OptString(input["AdvertisedChecksum"]),
-		ErrMsg:             testhelp.OptString(input["ErrMsg"]),
-	}
-}
-
-func sortParseTestData(result []interface{}, i, j int) bool {
-	return result[i].(parseTestData).Title < result[j].(parseTestData).Title
-}
-
 func TestSegmentParser_Parse_goodData(t *testing.T) {
-	for _, data := range testhelp.ReadTestData("good-data", mapParseTestData, sortParseTestData) {
-		d := data.(parseTestData)
-
-		t.Run(d.Title, func(t *testing.T) {
+	for _, d := range goodFixtures {
+		t.Run(d.title, func(t *testing.T) {
 			parser := &SegmentParser{}
-			err := parser.Parse(d.Sentence) // Unit under test
-			if err != nil {
+			if err := parser.Parse(d.sentence); err != nil {
 				t.Errorf("segment parsing failed: %v", err)
 			}
 		})
@@ -62,20 +39,18 @@ func TestSegmentParser_Parse_goodData(t *testing.T) {
 }
 
 func TestSegmentParser_Parse_invalidChecksums(t *testing.T) {
-	for _, data := range testhelp.ReadTestData("bad-invalid-checksums", mapParseTestData, sortParseTestData) {
-		d := data.(parseTestData)
-
-		t.Run(d.Title, func(t *testing.T) {
+	for _, d := range badChecksumFixtures {
+		t.Run(d.title, func(t *testing.T) {
 			parser := &SegmentParser{}
-			err := parser.Parse(d.Sentence) // Unit under test
+			err := parser.Parse(d.sentence)
 			if err == nil {
-				t.Error("segment parsing succeeded (but should not have)")
+				t.Fatal("segment parsing succeeded (but should not have)")
 			}
 
 			expectedMsg := fmt.Sprintf(
 				"checksum mismatch: calculated checksum value \"%s\" does not match sentence-specified value of \"%s\"",
-				d.ActualChecksum,
-				d.AdvertisedChecksum)
+				d.actualChecksum,
+				d.advertisedChecksum)
 			if err.Error() != expectedMsg {
 				t.Errorf("error message should have been '%v' but was '%v'", expectedMsg, err.Error())
 			}

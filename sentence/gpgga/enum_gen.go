@@ -32,9 +32,12 @@ func _NorthSouthNoOp() {
 var _NorthSouthValues = []NorthSouth{North, South}
 
 var _NorthSouthNameToValueMap = map[string]NorthSouth{
-	_NorthSouthName[0:1]:      North,
+	_NorthSouthName[0:1]: North,
+	_NorthSouthName[1:2]: South,
+}
+
+var _NorthSouthLowerNameToValueMap = map[string]NorthSouth{
 	_NorthSouthLowerName[0:1]: North,
-	_NorthSouthName[1:2]:      South,
 	_NorthSouthLowerName[1:2]: South,
 }
 
@@ -50,7 +53,7 @@ func NorthSouthString(s string) (NorthSouth, error) {
 		return val, nil
 	}
 
-	if val, ok := _NorthSouthNameToValueMap[strings.ToLower(s)]; ok {
+	if val, ok := _NorthSouthLowerNameToValueMap[strings.ToLower(s)]; ok {
 		return val, nil
 	}
 	return 0, fmt.Errorf("%s does not belong to NorthSouth values", s)
@@ -115,9 +118,12 @@ func _EastWestNoOp() {
 var _EastWestValues = []EastWest{East, West}
 
 var _EastWestNameToValueMap = map[string]EastWest{
-	_EastWestName[0:1]:      East,
+	_EastWestName[0:1]: East,
+	_EastWestName[1:2]: West,
+}
+
+var _EastWestLowerNameToValueMap = map[string]EastWest{
 	_EastWestLowerName[0:1]: East,
-	_EastWestName[1:2]:      West,
 	_EastWestLowerName[1:2]: West,
 }
 
@@ -133,7 +139,7 @@ func EastWestString(s string) (EastWest, error) {
 		return val, nil
 	}
 
-	if val, ok := _EastWestNameToValueMap[strings.ToLower(s)]; ok {
+	if val, ok := _EastWestLowerNameToValueMap[strings.ToLower(s)]; ok {
 		return val, nil
 	}
 	return 0, fmt.Errorf("%s does not belong to EastWest values", s)
@@ -205,23 +211,26 @@ func _FixQualityNoOp() {
 var _FixQualityValues = []FixQuality{InvalidFixQuality, GPSFixQuality, DGPSFixQuality, PPSFixQuality, RTKFixQuality, FloatRTKFixQuality, EstimatedFixQuality, ManualInputFixQuality, SimulationFixQuality}
 
 var _FixQualityNameToValueMap = map[string]FixQuality{
-	_FixQualityName[0:1]:      InvalidFixQuality,
+	_FixQualityName[0:1]: InvalidFixQuality,
+	_FixQualityName[1:2]: GPSFixQuality,
+	_FixQualityName[2:3]: DGPSFixQuality,
+	_FixQualityName[3:4]: PPSFixQuality,
+	_FixQualityName[4:5]: RTKFixQuality,
+	_FixQualityName[5:6]: FloatRTKFixQuality,
+	_FixQualityName[6:7]: EstimatedFixQuality,
+	_FixQualityName[7:8]: ManualInputFixQuality,
+	_FixQualityName[8:9]: SimulationFixQuality,
+}
+
+var _FixQualityLowerNameToValueMap = map[string]FixQuality{
 	_FixQualityLowerName[0:1]: InvalidFixQuality,
-	_FixQualityName[1:2]:      GPSFixQuality,
 	_FixQualityLowerName[1:2]: GPSFixQuality,
-	_FixQualityName[2:3]:      DGPSFixQuality,
 	_FixQualityLowerName[2:3]: DGPSFixQuality,
-	_FixQualityName[3:4]:      PPSFixQuality,
 	_FixQualityLowerName[3:4]: PPSFixQuality,
-	_FixQualityName[4:5]:      RTKFixQuality,
 	_FixQualityLowerName[4:5]: RTKFixQuality,
-	_FixQualityName[5:6]:      FloatRTKFixQuality,
 	_FixQualityLowerName[5:6]: FloatRTKFixQuality,
-	_FixQualityName[6:7]:      EstimatedFixQuality,
 	_FixQualityLowerName[6:7]: EstimatedFixQuality,
-	_FixQualityName[7:8]:      ManualInputFixQuality,
 	_FixQualityLowerName[7:8]: ManualInputFixQuality,
-	_FixQualityName[8:9]:      SimulationFixQuality,
 	_FixQualityLowerName[8:9]: SimulationFixQuality,
 }
 
@@ -244,7 +253,7 @@ func FixQualityString(s string) (FixQuality, error) {
 		return val, nil
 	}
 
-	if val, ok := _FixQualityNameToValueMap[strings.ToLower(s)]; ok {
+	if val, ok := _FixQualityLowerNameToValueMap[strings.ToLower(s)]; ok {
 		return val, nil
 	}
 	return 0, fmt.Errorf("%s does not belong to FixQuality values", s)

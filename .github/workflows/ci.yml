@@ -10,17 +10,27 @@ permissions:
 
 jobs:
   test:
-    name: test
+    name: test (Go ${{ matrix.go }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest Go version go.mod declares, and the latest release.
+        go: ["1.22.x", "stable"]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
-          cache: true
+          go-version: ${{ matrix.go }}
+          cache: false # The module has no dependencies (and no go.sum) to cache.
       - run: go build ./...
+      - run: go vet ./...
       - run: go test -race -coverprofile=coverage.out -covermode=atomic ./...
+      - name: Check per-package coverage (generated code excluded)
+        if: matrix.go == 'stable'
+        run: ./tools/cover-check.sh coverage.out 95
       - uses: codecov/codecov-action@v5
+        if: matrix.go == 'stable'
         with:
           use_oidc: true
           files: coverage.out
@@ -33,11 +43,33 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
-          cache: true
+          go-version: stable
+          cache: false
       - uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.11.3
+          version: v2.16.0
+
+  checks:
+    name: checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: Generated code is up to date
+        run: |
+          go generate ./...
+          git status --porcelain
+          test -z "$(git status --porcelain)"
+      - name: go.mod is tidy
+        run: |
+          go mod tidy
+          git status --porcelain
+          test -z "$(git status --porcelain)"
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
   cyclomatic-complexity:
     name: cyclomatic-complexity
@@ -46,10 +78,12 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
-          cache: true
+          go-version: stable
+          cache: false
       - name: Generate gocyclo report (non-blocking)
-        run: make setup && ( make cyclo 2>&1 | tee cyclo.txt; exit 0 )
+        run: |
+          go install github.com/fzipp/gocyclo/cmd/gocyclo@v0.6.0
+          ( "$(go env GOPATH)/bin/gocyclo" -over 10 . 2>&1 | tee cyclo.txt; exit 0 )
       - uses: actions/upload-artifact@v4
         with:
           name: cyclomatic-complexity

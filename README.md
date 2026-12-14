@@ -40,7 +40,7 @@ fmt.Printf("Lat: %f %s, Lon: %f %s\n", fix.Latitude, fix.NorthSouth, fix.Longitu
 go get github.com/mab-go/nmea
 ```
 
-Requires Go 1.26 or later.
+Requires Go 1.22 or later. The module has no dependencies.
 
 ---
 
@@ -96,10 +96,13 @@ make setup
 Then:
 
 ```bash
-make test        # Run all tests (with -race by default)
-make test:cover  # Tests + HTML coverage report
-make lint        # golangci-lint
-make fmt         # goimports
+make test         # Run all tests (with -race by default)
+make test:cover   # Tests + HTML coverage report
+make cover:check  # Fail if any package is below 95% coverage (generated code excluded)
+make fuzz         # Run every fuzz target (FUZZTIME=30s each by default)
+make lint         # golangci-lint
+make vuln         # govulncheck
+make fmt          # goimports
 ```
 
 Run `make help` for the full list of targets.

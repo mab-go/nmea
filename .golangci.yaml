@@ -35,21 +35,19 @@ linters:
           allow:
             - $gostd
             - github.com/mab-go/nmea
-            - gopkg.in/yaml.v2
     gosec:
       excludes:
         - G115
   exclusions:
     generated: lax
     presets:
-      - comments
       - common-false-positives
       - legacy
       - std-error-handling
     rules:
       - linters:
           - lll
-        path: sentence/gpgll/enum.go
+        source: "^//go:generate "
       - linters:
           - lll
         path: (.+)_test\.go
