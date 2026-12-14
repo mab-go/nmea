@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Checks per-package statement coverage from a Go coverage profile, excluding generated *_gen.go
-# files, and fails if any package with statements is below the given minimum percentage.
+# Checks per-package statement coverage from a Go coverage profile, and fails if any package with
+# statements is below the given minimum percentage.
 #
 # Usage: tools/cover-check.sh <coverprofile> <min-percent>
 
@@ -14,7 +14,6 @@ min=$2
 
 awk '
 	NR == 1 { next }            # the "mode:" header
-	$1 ~ /_gen\.go:/ { next }   # generated code
 	{
 		block = $1                # a block may appear more than once; count it once
 		file = block

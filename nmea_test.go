@@ -61,6 +61,7 @@ var dispatchTestData = []struct {
 	{input: "$GPVTG,054.7,T,034.4,M,005.5,N,010.2,K*48", talker: "GP", kind: "VTG"},
 	{input: "$GNVTG,,T,,M,0.025,N,0.045,K,A*3B", talker: "GN", kind: "VTG"},
 	{input: "$GPGSV,1,1,00*79", talker: "GP", kind: "GSV"},
+	{input: nmeatest.WithChecksum("GNGSV,1,1,02,01,40,083,46,193,55,154,42"), talker: "GN", kind: "GSV"},
 	{input: nmeatest.WithChecksum("GLGSV,3,3,11,86,68,359,45,87,30,276,45,94,68,359,,0"), talker: "GL", kind: "GSV"},
 	{input: "$GBGSV,1,1,04,09,22,048,13,20,15,298,09,25,43,063,08,32,69,319,11,B*02", talker: "GB", kind: "GSV"},
 	{input: nmeatest.WithChecksum("GAGSV,2,1,07,02,14,090,25,07,48,166,38,08,47,060,36,13,11,330,,7"), talker: "GA",
@@ -96,7 +97,8 @@ func TestParse_unsupported(t *testing.T) {
 		nmeatest.WithChecksum("PXGGA,123519,4807.038,N,01131.000,E,1,08"): "\"PXGGA\"",
 		nmeatest.WithChecksum("GPGGAX,123519"):                            "\"GPGGAX\"",
 		nmeatest.WithChecksum("G1GGA,123519"):                             "\"G1GGA\"",
-		nmeatest.WithChecksum(""):                                         "\"\"",
+		"!AIVDM,1,1,,A,13aEOK?P00PD2wVMdLDRhgvL289?,0*26":                 "\"!AIVDM\"",
+		"!" + nmeatest.WithChecksum("GPGGA,123519")[1:]:                   "\"!GPGGA\"",
 	}
 	for input, address := range tests {
 		t.Run(input, func(t *testing.T) {
@@ -122,6 +124,8 @@ func TestParse_errors(t *testing.T) {
 		category nmeatest.Category
 	}{
 		"Malformed":         {input: "GPGGA,123519*00", category: nmeatest.Malformed},
+		"Empty Body":        {input: nmeatest.WithChecksum(""), category: nmeatest.Malformed},
+		"Empty Address":     {input: nmeatest.WithChecksum(",123519"), category: nmeatest.Malformed},
 		"Empty":             {input: "", category: nmeatest.Malformed},
 		"Spliced Sentences": {input: "$GPGGA,1235$GPGLL,4916.45*0C", category: nmeatest.Malformed},
 		"Checksum Mismatch": {input: "$GPGLL,3723.2475,N,12158.3416,W,161229.487,A,A*FE", category: nmeatest.Checksum},

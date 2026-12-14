@@ -75,7 +75,10 @@ func TestVerifyChecksum_errorKinds(t *testing.T) {
 		"Valid, Lowercase Hex":   {input: "$GPGGA,002454,3553.5295,N,13938.6570,E,1,05,2.2,18.3,M,39.0,M,,*7f"},
 		"Valid, CRLF Terminated": {input: "$GPGLL,4916.45,N,12311.12,W,225444,A*31\r\n"},
 		"Valid, LF Terminated":   {input: "$GPGLL,4916.45,N,12311.12,W,225444,A*31\n"},
-		"Valid, Empty Body":      {input: "$*00"},
+		"Valid, Encapsulation":   {input: "!AIVDM,1,1,,A,13aEOK?P00PD2wVMdLDRhgvL289?,0*26"},
+		"Valid, Any Terminators": {input: "$GPGLL,4916.45,N,12311.12,W,225444,A*31\n\r\n"},
+		"Empty Body":             {input: "$*00", want: ErrMalformedSentence},
+		"Empty Address":          {input: "$,A*2D", want: ErrMalformedSentence},
 		"Empty":                  {input: "", want: ErrMalformedSentence},
 		"Only Terminator":        {input: "\r\n", want: ErrMalformedSentence},
 		"Only Start Delimiter":   {input: "$", want: ErrMalformedSentence},
@@ -133,9 +136,11 @@ func TestVerifyChecksum_invalidCharacterMessage(t *testing.T) {
 	}
 }
 
-// framedSentence matches a sentence that VerifyChecksum must accept as framed: "$", a body of
-// printable ASCII other than "$", "!" and "*", then "*" and two hexadecimal digits.
-var framedSentence = regexp.MustCompile(`^\$([\x20\x22\x23\x25-\x29\x2B-\x7E]*)\*([0-9A-Fa-f]{2})$`)
+// framedSentence matches a sentence that VerifyChecksum must accept as framed: "$" or "!", a body
+// of printable ASCII other than "$", "!" and "*" that does not start with ",", then "*" and two
+// hexadecimal digits.
+var framedSentence = regexp.MustCompile(
+	`^[$!]([\x20\x22\x23\x25-\x29\x2B\x2D-\x7E][\x20\x22\x23\x25-\x29\x2B-\x7E]*)\*([0-9A-Fa-f]{2})$`)
 
 // expectedChecksumError is an independent model of VerifyChecksum: it returns the sentinel error
 // that VerifyChecksum(s) should wrap, or nil if s is valid.

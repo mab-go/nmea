@@ -90,7 +90,7 @@ func run(lines []line, verbose bool) int {
 		compared[sentenceType]++
 
 		for _, d := range diffs {
-			id := explain(sentenceType, d)
+			id := explain(sentenceType, l.text, d)
 			if id == "" {
 				unexplained++
 			} else {
@@ -172,7 +172,7 @@ func compareGGA(mine sentence.NMEASentence, theirs gonmea.Sentence) []diff {
 	c.time("FixTime", m.FixTime, t.Time)
 	c.float("Latitude", m.Latitude, t.Latitude, coordinateTolerance)
 	c.float("Longitude", m.Longitude, t.Longitude, coordinateTolerance)
-	c.text("FixQuality", enumText(int(m.FixQuality), m.FixQuality.String()), t.FixQuality)
+	c.text("FixQuality", m.FixQuality.String(), t.FixQuality)
 	c.int("SatCount", m.SatCount, t.NumSatellites)
 	c.float("HDOP", m.HDOP, t.HDOP, 0)
 	c.float("Altitude", m.Altitude, t.Altitude, 0)
@@ -189,8 +189,8 @@ func compareGLL(mine sentence.NMEASentence, theirs gonmea.Sentence) []diff {
 	c.float("Latitude", m.Latitude, t.Latitude, coordinateTolerance)
 	c.float("Longitude", m.Longitude, t.Longitude, coordinateTolerance)
 	c.time("FixTime", m.FixTime, t.Time)
-	c.text("DataStatus", enumText(int(m.DataStatus), m.DataStatus.String()), t.Validity)
-	c.text("Mode", enumText(int(m.Mode), m.Mode.String()), t.FFAMode)
+	c.text("DataStatus", m.DataStatus.String(), t.Validity)
+	c.text("Mode", m.Mode.String(), t.FFAMode)
 
 	return c.diffs
 }
@@ -198,8 +198,8 @@ func compareGLL(mine sentence.NMEASentence, theirs gonmea.Sentence) []diff {
 func compareGSA(mine sentence.NMEASentence, theirs gonmea.Sentence) []diff {
 	m, t := mine.(*gsa.GSA), theirs.(gonmea.GSA)
 	c := &comparison{}
-	c.text("SelectionMode", enumText(int(m.SelectionMode), m.SelectionMode.String()), t.Mode)
-	c.text("FixMode", enumText(int(m.FixMode), m.FixMode.String()), t.FixType)
+	c.text("SelectionMode", m.SelectionMode.String(), t.Mode)
+	c.text("FixMode", m.FixMode.String(), t.FixType)
 
 	theirPRNs := make([]string, 0, len(t.SV))
 	for _, sv := range t.SV {
@@ -273,15 +273,6 @@ func (c *comparison) time(field string, mine sentence.Optional[sentence.NMEATime
 	if mine.Valid != theirs.Valid || (mine.Valid && mine.V != t) {
 		c.add(field, mine, theirs)
 	}
-}
-
-// enumText returns s, the text of an enum value v, or "" if v is the zero value (an empty field).
-func enumText(v int, s string) string {
-	if v == 0 {
-		return ""
-	}
-
-	return s
 }
 
 // readCorpus returns every line starting with "$" of every log in the subdirectories of dir.

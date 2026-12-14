@@ -37,9 +37,10 @@ var parsers = map[string]func(string) (sentence.NMEASentence, error){
 // Parse verifies the framing and checksum of s before it looks at the sentence type, so a corrupted
 // line returns an error that wraps [sentence.ErrMalformedSentence] or
 // [sentence.ErrChecksumMismatch] whatever its type. A valid sentence of a type this module does not
-// parse, including any proprietary ("$P...") sentence, returns an error that wraps
-// [sentence.ErrUnsupportedType]. Otherwise Parse returns the result of the sentence package's
-// Parse function. On error, the returned NMEASentence is nil.
+// parse, including any proprietary ("$P...") sentence and any encapsulation ("!...") sentence such
+// as an AIS message, returns an error that wraps [sentence.ErrUnsupportedType]. Otherwise Parse
+// returns the result of the sentence package's Parse function. On error, the returned NMEASentence
+// is nil.
 //
 //nolint:ireturn // Parse returns one of several concrete types by design.
 func Parse(s string) (sentence.NMEASentence, error) {
@@ -47,10 +48,12 @@ func Parse(s string) (sentence.NMEASentence, error) {
 		return nil, err
 	}
 
-	address := s[1:] // VerifyChecksum guarantees the leading "$" and a "*"
+	address := s[1:] // VerifyChecksum guarantees the start delimiter and a "*"
 	address = address[:strings.IndexAny(address, ",*")]
 
-	if segment.IsAddress(address) {
+	if s[0] != '$' {
+		address = s[:1] + address // e.g. "!AIVDM"
+	} else if segment.IsAddress(address) {
 		if parse, ok := parsers[strings.ToUpper(address[2:])]; ok {
 			return parse(s)
 		}

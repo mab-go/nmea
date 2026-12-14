@@ -82,7 +82,7 @@ func Parse(s string) (*VTG, error) {
 	}
 
 	if p.SegmentCount() > 9 {
-		vtg.Mode = segment.Enum(&p, 9, "a Mode", sentence.ModeString)
+		vtg.Mode = segment.Enum[sentence.Mode](&p, 9, "a Mode")
 	}
 
 	if err := p.Err(); err != nil {

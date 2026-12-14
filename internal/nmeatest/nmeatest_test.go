@@ -102,6 +102,9 @@ func TestCheckers(t *testing.T) {
 		{"date absent with value", func(tb *recorder) {
 			CheckDate(tb, "d", sentence.Optional[sentence.NMEADate]{V: sentence.NMEADate{Day: 1}})
 		}, true},
+		{"enum ok", func(tb *recorder) { CheckEnum(tb, "e", sentence.ValidDataStatus) }, false},
+		{"enum zero", func(tb *recorder) { CheckEnum(tb, "e", sentence.Mode(0)) }, false},
+		{"enum invalid", func(tb *recorder) { CheckEnum(tb, "e", sentence.Mode(99)) }, true},
 		{"coordinate equal", func(tb *recorder) { AssertCoordinate(tb, "c", Some(1.0), Some(1.0+1e-12)) }, false},
 		{"coordinate differ", func(tb *recorder) { AssertCoordinate(tb, "c", Some(1.0), Some(1.001)) }, true},
 		{"coordinate validity", func(tb *recorder) { AssertCoordinate(tb, "c", Some(0.0), none) }, true},

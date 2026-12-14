@@ -15,15 +15,15 @@ func compareRMC(mine sentence.NMEASentence, theirs gonmea.Sentence) []diff {
 	m, t := mine.(*rmc.RMC), theirs.(gonmea.RMC)
 	c := &comparison{}
 	c.time("FixTime", m.FixTime, t.Time)
-	c.text("DataStatus", enumText(int(m.DataStatus), m.DataStatus.String()), t.Validity)
+	c.text("DataStatus", m.DataStatus.String(), t.Validity)
 	c.float("Latitude", m.Latitude, t.Latitude, coordinateTolerance)
 	c.float("Longitude", m.Longitude, t.Longitude, coordinateTolerance)
 	c.float("SpeedKnots", m.SpeedKnots, t.Speed, 0)
 	c.float("Course", m.Course, t.Course, 0)
 	c.date("Date", m.Date, t.Date)
 	c.float("MagneticVariation", m.MagneticVariation, t.Variation, 0)
-	c.text("Mode", enumText(int(m.Mode), m.Mode.String()), t.FFAMode)
-	c.text("NavStatus", enumText(int(m.NavStatus), m.NavStatus.String()), t.NavStatus)
+	c.text("Mode", m.Mode.String(), t.FFAMode)
+	c.text("NavStatus", m.NavStatus.String(), t.NavStatus)
 
 	return c.diffs
 }
@@ -35,7 +35,7 @@ func compareVTG(mine sentence.NMEASentence, theirs gonmea.Sentence) []diff {
 	c.float("MagneticCourse", m.MagneticCourse, t.MagneticTrack, 0)
 	c.float("SpeedKnots", m.SpeedKnots, t.GroundSpeedKnots, 0)
 	c.float("SpeedKmh", m.SpeedKmh, t.GroundSpeedKPH, 0)
-	c.text("Mode", enumText(int(m.Mode), m.Mode.String()), t.FFAMode)
+	c.text("Mode", m.Mode.String(), t.FFAMode)
 
 	return c.diffs
 }

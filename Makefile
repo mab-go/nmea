@@ -16,7 +16,7 @@ GOCYCLO_VERSION ?= v0.6.0
 GOVULNCHECK_VERSION ?= v1.11.0
 
 RACE ?= 1
-# Minimum per-package statement coverage (percent, generated code excluded) for `make cover:check`.
+# Minimum per-package statement coverage (percent) for `make cover:check`.
 COVER_MIN ?= 95
 # Duration of each fuzz target's run for `make fuzz`.
 FUZZTIME ?= 30s
@@ -24,7 +24,6 @@ OPEN ?= $(shell command -v xdg-open 2>/dev/null || echo "open")
 
 .PHONY: help \
         setup \
-        generate \
         test test\:cover cover\:check fuzz crosscheck \
         lint lint\:fix fmt vet cyclo vuln \
         mod\:tidy mod\:verify \
@@ -87,7 +86,7 @@ test\:cover: ## Coverage report; opens HTML unless CI is set (override OPEN=...)
 	go tool cover -html=coverage.out -o coverage.html
 	@if [ -z "$$CI" ]; then $(OPEN) coverage.html; else echo "Wrote coverage.html (CI set, skipping browser)"; fi
 
-cover\:check: ## Fail if any package is below COVER_MIN% coverage (generated code excluded)
+cover\:check: ## Fail if any package is below COVER_MIN% statement coverage
 	go test $(if $(filter 1,$(RACE)),-race,) -coverprofile=coverage.out -covermode=atomic ./...
 	./tools/cover-check.sh coverage.out $(COVER_MIN)
 
@@ -129,13 +128,6 @@ cyclo: ## Run gocyclo; run 'make setup' first
 vuln: ## Run govulncheck; run 'make setup' first
 	@test -x $(GOVULNCHECK) || (echo "Run 'make setup' to install govulncheck" && exit 1)
 	$(GOVULNCHECK) ./...
-
-#------------------------------------------------------------------------------
-# Generate
-#------------------------------------------------------------------------------
-
-generate: ## Run go generate ./...
-	go generate ./...
 
 #------------------------------------------------------------------------------
 # Module

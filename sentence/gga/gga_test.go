@@ -39,6 +39,7 @@ type testVec struct {
 }
 
 var goodTestData = map[string]testVec{
+	// Scenario: synthetic output of an NMEA generator, with literal zero altitude and geoid height
 	"NMEA Generator": {
 		input: "$GPGGA,174800.864,4002.741,N,07618.550,W,1,12,1.0,0.0,M,0.0,M,,*70",
 		expected: GGA{
@@ -53,8 +54,9 @@ var goodTestData = map[string]testVec{
 			GeoidHeight: some(0),
 		},
 	},
-	// Source: http://www.gpsinformation.org/dale/nmea.htm#stream, with DGPS fields added
-	"Garmin G12 (v 4.57)": {
+	// Scenario: a Garmin G12 (v 4.57) sentence from http://www.gpsinformation.org/dale/nmea.htm#stream,
+	// with DGPS fields added
+	"Garmin G12 with DGPS Fields": {
 		input: "$GPGGA,183730,3907.356,N,12102.482,W,1,05,1.6,646.4,M,-24.1,M,300,123*76",
 		expected: GGA{
 			Talker:        "GP",
@@ -99,8 +101,8 @@ var goodTestData = map[string]testVec{
 			Altitude:   some(-47),
 		},
 	},
-	// Source: u-blox receivers before the first fix (no time, no position)
-	"u-blox [no fix]": {
+	// Scenario: the u-blox no-fix format before the time is known (no time, no position)
+	"u-blox format [no fix]": {
 		input: "$GPGGA,,,,,,0,00,99.99,,,,,,*48",
 		expected: GGA{
 			Talker:     "GP",
@@ -109,15 +111,104 @@ var goodTestData = map[string]testVec{
 			HDOP:       some(99.99),
 		},
 	},
-	// Scenario: the u-blox output format once the time is known but before a position fix
-	"u-blox format [no fix, time known]": {
-		input: "$GPGGA,092725.00,,,,,0,00,99.99,,,,,,*6D",
+	// Source: testdata/corpus/gpsd/ublox-lea-5q.log:7. Once the time is known but before a fix.
+	"u-blox LEA-5Q [no fix, time known]": {
+		input: "$GPGGA,001901.00,,,,,0,00,99.99,,,,,,*6F",
 		expected: GGA{
 			Talker:     "GP",
-			FixTime:    at(9, 27, 25, 0),
+			FixTime:    at(0, 19, 1, 0),
 			FixQuality: InvalidFixQuality,
 			SatCount:   someInt(0),
 			HDOP:       some(99.99),
+		},
+	},
+	// Source: testdata/corpus/gpsd/cat-ms352.log:7. A differential fix with a station ID of 0.
+	"Caterpillar MS352 [DGPS]": {
+		input: "$GPGGA,113938.50,3842.86006889,N,11705.43645510,W,2,09,1.5,1864.182,M,-44.296,M,1.4,0000*45",
+		expected: GGA{
+			Talker:        "GP",
+			FixTime:       at(11, 39, 38, 500),
+			Latitude:      some(38 + 42.86006889/60),
+			Longitude:     some(-(117 + 5.43645510/60)),
+			FixQuality:    DGPSFixQuality,
+			SatCount:      someInt(9),
+			HDOP:          some(1.5),
+			Altitude:      some(1864.182),
+			GeoidHeight:   some(-44.296),
+			DGPSUpdateAge: some(1.4),
+			DGPSStationID: someInt(0),
+		},
+	},
+	// Source: testdata/corpus/gpsd/skytraq-PX1172RH_DS.log:12. A float RTK fix.
+	"SkyTraq PX1172RH_DS [float RTK]": {
+		input: "$GPGGA,003832.000,4404.1271062,N,12118.8438377,W,5,14,0.8,1127.630,M,-20.300,M,1.000,0000*74",
+		expected: GGA{
+			Talker:        "GP",
+			FixTime:       at(0, 38, 32, 0),
+			Latitude:      some(44 + 4.1271062/60),
+			Longitude:     some(-(121 + 18.8438377/60)),
+			FixQuality:    FloatRTKFixQuality,
+			SatCount:      someInt(14),
+			HDOP:          some(0.8),
+			Altitude:      some(1127.630),
+			GeoidHeight:   some(-20.300),
+			DGPSUpdateAge: some(1.0),
+			DGPSStationID: someInt(0),
+		},
+	},
+	// Source: testdata/corpus/gpsd/nl2008u.log:27. A multi-GNSS ("GN") talker.
+	"NaviLock NL-8002U [GN talker]": {
+		input: "$GNGGA,091232.000,4813.0535,N,00824.8697,E,1,12,0.7,765.8,M,47.4,M,,0000*45",
+		expected: GGA{
+			Talker:        "GN",
+			FixTime:       at(9, 12, 32, 0),
+			Latitude:      some(48 + 13.0535/60),
+			Longitude:     some(8 + 24.8697/60),
+			FixQuality:    GPSFixQuality,
+			SatCount:      someInt(12),
+			HDOP:          some(0.7),
+			Altitude:      some(765.8),
+			GeoidHeight:   some(47.4),
+			DGPSStationID: someInt(0),
+		},
+	},
+	// Source: testdata/corpus/gpsd/saab-r4.log:11. Only 14 segments: element [14] is omitted.
+	"Saab R4 [14 segments]": {
+		input: "$GPGGA,130711,5012.790800,N,00806.879600,W,2,,,,,,,*6A",
+		expected: GGA{
+			Talker:     "GP",
+			FixTime:    at(13, 7, 11, 0),
+			Latitude:   some(50 + 12.7908/60),
+			Longitude:  some(-(8 + 6.8796/60)),
+			FixQuality: DGPSFixQuality,
+		},
+	},
+	// Source: testdata/corpus/gpsd/mtk-3301.log:24. The placeholder position of an MTK receiver
+	// before its first fix: "8960.000000,N" is 89 degrees 60 minutes, i.e. 90 degrees north.
+	"MTK-3301 [placeholder position]": {
+		input: "$GPGGA,235946.005,8960.000000,N,00000.000000,E,0,0,,137.000,M,13.000,M,,*49",
+		expected: GGA{
+			Talker:      "GP",
+			FixTime:     at(23, 59, 46, 5),
+			Latitude:    some(90),
+			Longitude:   some(0),
+			FixQuality:  InvalidFixQuality,
+			SatCount:    someInt(0),
+			Altitude:    some(137),
+			GeoidHeight: some(13),
+		},
+	},
+	// Source: testdata/corpus/gpsd/beidou-bd.log:17. No fix, a unit without an altitude, and an
+	// extra empty trailing field.
+	"AtlasVI SiRF TriG [no fix, extra field]": {
+		input: "$GNGGA,074150.799,,,,,0,00,,,M,0.0,M,,0000,*64",
+		expected: GGA{
+			Talker:        "GN",
+			FixTime:       at(7, 41, 50, 799),
+			FixQuality:    InvalidFixQuality,
+			SatCount:      someInt(0),
+			GeoidHeight:   some(0),
+			DGPSStationID: someInt(0),
 		},
 	},
 	// Scenario: the classic GGA example from a multi-GNSS ("GN") talker
@@ -152,7 +243,7 @@ var goodTestData = map[string]testVec{
 	},
 	// Scenario: every range at a bound, and literal zeros (present, not absent)
 	"Range Bounds": {
-		input: withChecks("GPGGA,000000,9000.000,S,18000.000,W,8,00,0.0,-0.5,M,-0.5,M,0,1023"),
+		input: withChecks("GPGGA,000000,9000.000,S,18000.000,W,8,00,0.0,-0.5,M,-0.5,M,0,4095"),
 		expected: GGA{
 			Talker:        "GP",
 			FixTime:       at(0, 0, 0, 0),
@@ -164,7 +255,7 @@ var goodTestData = map[string]testVec{
 			Altitude:      some(-0.5),
 			GeoidHeight:   some(-0.5),
 			DGPSUpdateAge: some(0),
-			DGPSStationID: someInt(1023),
+			DGPSStationID: someInt(4095),
 		},
 	},
 	// Scenario: fields after element [14] are ignored; units may be empty
@@ -198,15 +289,15 @@ var badTestData = map[string]badVec{
 	"Proprietary": {input: withField(0, "PXGGA"), segment: 0,
 		errMsg: "must be \"??GGA\" (any talker, case insensitive) but was \"PXGGA\": unexpected sentence type"},
 	"Bad FixTime": {input: withField(1, "bad"), segment: 1,
-		errMsg: "must be a time in hhmmss.sss format but was \"bad\": integer part must be 4 to 6 digits"},
+		errMsg: "must be a time in hhmmss.sss format but was \"bad\": integer part must be 5 or 6 digits"},
 	"FixTime Out of Range": {input: withField(1, "250000"), segment: 1,
 		errMsg: "must be a time in hhmmss.sss format but was \"250000\": hour 25 out of range [0, 23]"},
 	"Bad Latitude": {input: withField(2, "bad"), segment: 2,
-		errMsg: "must be an angle in (d)ddmm.mmmm format but was \"bad\""},
+		errMsg: "must be an angle in ddmm.mmmm format but was \"bad\""},
 	"Negative Latitude": {input: withField(2, "-4807.038"), segment: 2,
-		errMsg: "must be an angle in (d)ddmm.mmmm format but was \"-4807.038\""},
-	"Latitude Minutes": {input: withField(2, "4860.000"), segment: 2,
-		errMsg: "must have fewer than 60 minutes but was \"4860.000\""},
+		errMsg: "must be an angle in ddmm.mmmm format but was \"-4807.038\""},
+	"Latitude Minutes": {input: withField(2, "4860.500"), segment: 2,
+		errMsg: "must have at most 60 minutes but was \"4860.500\""},
 	"Latitude Above 90": {input: withField(2, "9000.001"), segment: 2,
 		errMsg: "must be at most 90 degrees but was \"9000.001\""},
 	"Latitude Without Value": {input: withField(2, ""), segment: 2,
@@ -216,7 +307,7 @@ var badTestData = map[string]badVec{
 	"Bad NorthSouth": {input: withField(3, "X"), segment: 3,
 		errMsg: "must be \"N\" or \"S\" but was \"X\""},
 	"Bad Longitude": {input: withField(4, "bad"), segment: 4,
-		errMsg: "must be an angle in (d)ddmm.mmmm format but was \"bad\""},
+		errMsg: "must be an angle in dddmm.mmmm format but was \"bad\""},
 	"Longitude Above 180": {input: withField(4, "18000.001"), segment: 4,
 		errMsg: "must be at most 180 degrees but was \"18000.001\""},
 	"Longitude Without Hemisphere": {input: withField(5, ""), segment: 5,
@@ -249,10 +340,12 @@ var badTestData = map[string]badVec{
 		errMsg: "must be at least 0 but was \"-1\""},
 	"Bad DGPSStationID": {input: withField(14, "bad"), segment: 14,
 		errMsg: "must be an integer but was \"bad\""},
-	"DGPSStationID Above 1023": {input: withField(14, "1024"), segment: 14,
-		errMsg: "must be within [0, 1023] but was \"1024\""},
+	"DGPSStationID Above 4095": {input: withField(14, "4096"), segment: 14,
+		errMsg: "must be within [0, 4095] but was \"4096\""},
 	"Negative DGPSStationID": {input: withField(14, "-1"), segment: 14,
-		errMsg: "must be within [0, 1023] but was \"-1\""},
+		errMsg: "must be within [0, 4095] but was \"-1\""},
+	"Too Few Segments for DGPSUpdateAge": {input: withChecks("GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M"),
+		segment: 13, errMsg: "is missing (the sentence has 13 segments)"},
 	"Too Few Segments": {input: withChecks("GPGGA,123519,4807.038,N"), segment: 4,
 		errMsg: "is missing (the sentence has 4 segments)"},
 }
@@ -392,11 +485,9 @@ func checkInvariants(t *testing.T, g *GGA) {
 	nmeatest.CheckRange(t, "Altitude", g.Altitude, -inf, inf)
 	nmeatest.CheckRange(t, "GeoidHeight", g.GeoidHeight, -inf, inf)
 	nmeatest.CheckRange(t, "DGPSUpdateAge", g.DGPSUpdateAge, 0, inf)
-	nmeatest.CheckRange(t, "DGPSStationID", g.DGPSStationID, 0, 1023)
+	nmeatest.CheckRange(t, "DGPSStationID", g.DGPSStationID, 0, 4095)
 
-	if g.FixQuality != 0 && !g.FixQuality.IsAFixQuality() {
-		t.Errorf("invalid FixQuality %d", g.FixQuality)
-	}
+	nmeatest.CheckEnum(t, "FixQuality", g.FixQuality)
 }
 
 func FuzzParse(f *testing.F) {

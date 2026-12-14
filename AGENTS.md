@@ -36,6 +36,7 @@ testdata/corpus/
   expected-failures.txt    — "file:line category reason" for corpus lines that must fail
   gpsd/*.log               — real receiver logs from the GPSD project (BSD-2-Clause); emails removed
 internal/
+  enum/                    — String, MarshalText, UnmarshalText for the enum types (from a names table)
   segment/                 — segment.Parser: splits a sentence and reads typed fields (not public)
     segment.go             — Parse, Address, Optional*/Required*, OptionalHexDigit, Measure, Latitude/Longitude, Signed, Enum, Fail
     time.go                — parseNMEATime, parseNMEADate
@@ -47,26 +48,25 @@ sentence/
   checksum.go              — VerifyChecksum
   optional.go              — Optional[T]: a value that may be absent
   nmeatime.go / nmeadate.go — NMEATime, NMEADate (and NMEADate.Time)
-  enum.go / enum_gen.go    — shared enums: DataStatus, Mode
+  enum.go                  — shared enums: DataStatus, Mode
   fixtures_test.go         — inline real-device fixtures for the checksum tests
   *_test.go
   gga/                     — Global Positioning System Fix Data
     gga.go                 — GGA struct, TalkerID(), SentenceType(), Parse()
-    enum.go                — FixQuality + //go:generate
-    enum_gen.go            — generated; do not edit by hand
+    enum.go                — FixQuality
     gga_test.go            — inline test vectors, error tests, FuzzParse, ExampleParse
   gll/                     — Geographic Position (uses the shared enums only)
     gll.go / gll_test.go
   gsa/                     — GNSS DOP and Active Satellites
-    gsa.go / enum.go / enum_gen.go / gsa_test.go
+    gsa.go / enum.go (SelectionMode, FixMode) / gsa_test.go
   gsv/                     — GNSS Satellites in View (one sentence of a group; no enums)
     gsv.go / gsv_test.go
   rmc/                     — Recommended Minimum Specific GNSS Data
-    rmc.go / enum.go (NavStatus) / enum_gen.go / rmc_test.go
+    rmc.go / enum.go (NavStatus) / rmc_test.go
   vtg/                     — Course Over Ground and Ground Speed (uses the shared Mode only)
     vtg.go / vtg_test.go
 tools/
-  cover-check.sh           — per-package coverage floor, generated code excluded (make cover:check)
+  cover-check.sh           — per-package coverage floor (make cover:check)
   crosscheck/              — nested module: compares results with adrianmo/go-nmea over the corpus
     main.go / explain.go   — comparers per sentence type; explain() maps differences to rules
     KNOWN_DIFFERENCES.md   — every accepted difference from go-nmea, with its rule ID
@@ -75,7 +75,7 @@ tools/
 .claude/
   skills/                  — symlink → ../.agents/skills/
 CHANGELOG.md               — v1.0.0 release notes, including the breaking changes from pre-1.0 main
-Makefile                   — build, test, lint, fmt, generate, fuzz targets
+Makefile                   — build, test, lint, fmt, fuzz, crosscheck targets
 .golangci.yaml             — golangci-lint v2 config
 CLAUDE.md                  — symlink → AGENTS.md
 ```
@@ -85,7 +85,7 @@ CLAUDE.md                  — symlink → AGENTS.md
 ## Adding a New Sentence Type
 
 Create `sentence/<type>/` (lower case, e.g. `rmc`) with `<type>.go` and `<type>_test.go`, plus
-`enum.go`/`enum_gen.go` if the sentence has enums of its own. Then:
+`enum.go` if the sentence has enums of its own. Then:
 
 - register it in `nmea.go` (`parsers` map and the `Parse` doc comment) and in `nmea_test.go`
   (`direct` and `dispatchTestData`);
@@ -171,21 +171,49 @@ or mode indicator field; do not copy them into the package.
 ```go
 package <type>
 
+import "github.com/mab-go/nmea/internal/enum"
+
 // MyEnum indicates … (element [n] of a <TYPE> sentence). The zero value means the field was empty.
 type MyEnum int
 
 const (
-    // ValueA represents …
-    ValueA MyEnum = iota + 1 // A
+    // ValueAMyEnum indicates …. Its NMEA text is "A".
+    ValueAMyEnum MyEnum = iota + 1
 
-    // ValueB represents …
-    ValueB // B
+    // ValueBMyEnum indicates …. Its NMEA text is "B".
+    ValueBMyEnum
 )
 
-//go:generate go run github.com/dmarkham/enumer@v1.7.2 -type=MyEnum -text -linecomment -transform=first-upper -output=enum_gen.go
+// myEnumNames is the NMEA text of each MyEnum, indexed by value.
+var myEnumNames = []string{"", "A", "B"}
+
+// String returns the NMEA text of m ("A" or "B"), or "" for the zero value.
+func (m MyEnum) String() string {
+    return enum.String(m, myEnumNames, "MyEnum")
+}
+
+// MarshalText returns the NMEA text of m, or "" for the zero value. It returns an error if m
+// is not a MyEnum.
+func (m MyEnum) MarshalText() ([]byte, error) {
+    return enum.MarshalText(m, myEnumNames, "MyEnum")
+}
+
+// UnmarshalText sets m to the MyEnum whose NMEA text is text (in either case), or to the zero
+// value if text is empty. It returns an error, and leaves m unchanged, if text is not the text of
+// a MyEnum.
+func (m *MyEnum) UnmarshalText(text []byte) error {
+    v, err := enum.UnmarshalText[MyEnum](text, myEnumNames, "MyEnum")
+    if err != nil {
+        return err
+    }
+
+    *m = v
+
+    return nil
+}
 ```
 
-Run `make generate` after creating or modifying `enum.go` to regenerate `enum_gen.go`. Commit `enum_gen.go`.
+Read it in `Parse` with `segment.Enum[MyEnum](&p, n, "a MyEnum")`, which uses `UnmarshalText`.
 
 ### `<type>_test.go`
 
@@ -222,8 +250,10 @@ checksum by hand — `Some`, `Classify`, `AssertCoordinate`, `CheckRange`/`Check
 5. Only `int` and `float64`; no sized integer types.
 6. Coordinates are `Optional[float64]` in signed decimal degrees (south and west negative), read
    with `Latitude`/`Longitude`: value and hemisphere both empty means absent, exactly one empty is
-   an error; minutes must be below 60; latitude is at most 90° and longitude at most 180°.
-   Other signed angles (e.g. magnetic variation) use `Signed`.
+   an error; latitude needs at least 2 digits of degrees and longitude 3 (so decimal degrees are
+   not read as minutes); minutes are at most 60 (exactly 60 occurs: rounding, MTK's `8960.0000`);
+   latitude is at most 90° and longitude at most 180°. Other signed angles (e.g. magnetic
+   variation) use `Signed`, which reads an empty value as absent whatever the direction.
 7. Every value with a natural range is range-checked (`OptionalFloat(i, lo, hi)` etc.; use
    `math.Inf` or `math.MinInt`/`math.MaxInt` for an open bound). If real receivers legitimately
    exceed a rule, widen it and document that on the field; never accept syntactic garbage.
@@ -239,10 +269,10 @@ checks this). Callers rely on these, so keep them stable:
 
 | Category | Condition | Error |
 |---|---|---|
-| malformed | Not framed as `$…*hh`, bad bytes, junk after the checksum | wraps `sentence.ErrMalformedSentence` |
+| malformed | Not framed as `$…*hh` (or `!…*hh`), no address field, bad bytes, junk after the checksum | wraps `sentence.ErrMalformedSentence` |
 | checksum | Checksum mismatch | wraps `sentence.ErrChecksumMismatch` |
-| unsupported | (`nmea.Parse` only) a valid sentence of a type this module does not parse, or a proprietary `$P…` sentence | wraps `sentence.ErrUnsupportedType` |
-| wrong type | Segment [0] is not `??<TYPE>` (`Address`) | `*sentence.ParsingError` for segment 0 wrapping `sentence.ErrUnexpectedType` |
+| unsupported | (`nmea.Parse` only) a valid sentence of a type this module does not parse, a proprietary `$P…` sentence, or an encapsulation `!…` sentence | wraps `sentence.ErrUnsupportedType` |
+| wrong type | Segment [0] is not `??<TYPE>`, or the sentence starts with `!` (`Address`) | `*sentence.ParsingError` for segment 0 wrapping `sentence.ErrUnexpectedType` |
 | field | Any other bad or missing segment | `*sentence.ParsingError`; `Err` holds the cause when useful (e.g. `strconv.ErrRange`, time range errors) |
 
 `segment.Parser` records the **first** error; every later accessor returns the zero (absent) value
@@ -252,7 +282,7 @@ return `p.Err()` at the end of `Parse()` instead of the struct when it is non-ni
 
 Input rules:
 
-- A trailing `\r\n` / `\n` is ignored; anything else after the checksum is malformed.
+- Trailing `\r` and `\n` characters are ignored; anything else after the checksum is malformed.
 - The body must be printable ASCII without a reserved `$` or `!` (a sign of two sentences run
   together); anything else is malformed.
 - Deliberately lenient: the 82-character limit is not enforced, and addresses, enum values and
@@ -264,9 +294,11 @@ Input rules:
 
 - All enums are `int`-based and use `iota + 1` — zero is never a valid enum value; it means the
   field was empty (not present).
-- Line comments on each constant (e.g., `// A`) are the string representations used by `enumer`.
-- Generated file is always named `enum_gen.go` and is committed, not gitignored.
-- `enumer` flags: `-text -linecomment -transform=first-upper`; list all types in a single `-type=A,B,C` flag.
+- Constants are named `<Value><Type>` (e.g. `ValidDataStatus`, `Fix3DMode`), and their docs give
+  their NMEA text.
+- Each enum has exactly three methods, written by hand on top of `internal/enum` (see the template
+  above): `String`, `MarshalText` and `UnmarshalText`. The zero value is `""` in all three, so a
+  struct with an absent enum round-trips through JSON. There is no generated code.
 - Enums shared by several sentences (`DataStatus`, `Mode`) live in the `sentence` package.
 
 ---
@@ -274,22 +306,20 @@ Input rules:
 ## Verification
 
 Treat any change as incomplete until **`make test lint cover:check`** passes (it includes the
-corpus test). Run `make generate` whenever `enum.go` is created or modified, and `make fuzz` and
-`make crosscheck` after changing parsing code.
+corpus test). Run `make fuzz` and `make crosscheck` after changing parsing code.
 
 The module declares `go 1.22` and CI tests on Go 1.22.x and the latest release: do not use
 language or library features newer than Go 1.22 (e.g. range-over-func iterators, `iter`,
-`t.Context()`). Developer tools (`make setup`, `make generate`) may require a newer Go.
+`t.Context()`). Developer tools (`make setup`) may require a newer Go.
 
 | Command | Purpose |
 |---|---|
 | `make test` | `go test -race ./...` |
 | `make lint` | golangci-lint, including doc comments on every exported identifier (run `make setup` first) |
-| `make cover:check` | fail if any package is below 95% statement coverage, generated code excluded |
+| `make cover:check` | fail if any package is below 95% statement coverage |
 | `make fuzz` | run every fuzz target for `FUZZTIME` (default 30s) each |
 | `make crosscheck` | compare with github.com/adrianmo/go-nmea over `testdata/corpus` (needs network for the first run) |
 | `make vuln` | govulncheck |
-| `make generate` | regenerate `enum_gen.go` files (enumer needs Go 1.25+ to run) |
 | `make fmt` | goimports formatting |
 | `make setup` | install golangci-lint, goimports, gocyclo, govulncheck into `./bin` |
 
@@ -303,7 +333,7 @@ After any structural change, update the corresponding documentation:
 |---|---|
 | New sentence sub-package added | Project Structure tree in this file; `nmea.go`; README tables |
 | New field added to a sentence struct | Field comments (element index, unit, range, absence, NMEA version) |
-| New enum type added or renamed | enum.go line comments, re-run `make generate` |
+| New enum type added or renamed | enum.go: constant docs, the names table, the three methods |
 | New accessor added to `segment.Parser` | Its doc comment; the template above if it is a new pattern |
 | Interface `NMEASentence` changed | All sentence structs (each has a compile-time check) |
 | Error contract changed | `sentence/errors.go`, `nmeatest.Classify`, the table above, README |

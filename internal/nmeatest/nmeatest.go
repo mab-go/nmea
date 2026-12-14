@@ -4,6 +4,7 @@
 package nmeatest
 
 import (
+	"encoding"
 	"errors"
 	"fmt"
 	"math"
@@ -159,6 +160,16 @@ func CheckDate(tb testing.TB, name string, o sentence.Optional[sentence.NMEADate
 	daysInMonth := [12]int{31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}
 	if v.Year < 0 || v.Year > 99 || v.Month < 1 || v.Month > 12 || v.Day < 1 || v.Day > daysInMonth[v.Month-1] {
 		tb.Errorf("%s = %+v is not a valid date", name, v)
+	}
+}
+
+// CheckEnum fails t unless v, an enum value, is the zero value (an empty field) or one of its
+// type's values, as reported by its MarshalText method.
+func CheckEnum(tb testing.TB, name string, v encoding.TextMarshaler) {
+	tb.Helper()
+
+	if _, err := v.MarshalText(); err != nil {
+		tb.Errorf("%s is not a valid value: %v", name, err)
 	}
 }
 

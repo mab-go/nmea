@@ -168,9 +168,9 @@ var badTestData = map[string]badVec{
 	"Wrong Type": {input: withField(0, "GPFOO"), segment: 0,
 		errMsg: "must be \"??GLL\" (any talker, case insensitive) but was \"GPFOO\": unexpected sentence type"},
 	"Bad Latitude": {input: withField(1, "bad"), segment: 1,
-		errMsg: "must be an angle in (d)ddmm.mmmm format but was \"bad\""},
-	"Latitude Minutes": {input: withField(1, "3760.000"), segment: 1,
-		errMsg: "must have fewer than 60 minutes but was \"3760.000\""},
+		errMsg: "must be an angle in ddmm.mmmm format but was \"bad\""},
+	"Latitude Minutes": {input: withField(1, "3760.500"), segment: 1,
+		errMsg: "must have at most 60 minutes but was \"3760.500\""},
 	"Latitude Above 90": {input: withField(1, "9100"), segment: 1,
 		errMsg: "must be at most 90 degrees but was \"9100\""},
 	"Latitude Without Value": {input: withField(1, ""), segment: 1,
@@ -180,13 +180,13 @@ var badTestData = map[string]badVec{
 	"Latitude Without Hemisphere": {input: withField(2, ""), segment: 2,
 		errMsg: "must not be empty when segment [1] is \"3723.2475\""},
 	"Bad Longitude": {input: withField(3, "bad"), segment: 3,
-		errMsg: "must be an angle in (d)ddmm.mmmm format but was \"bad\""},
+		errMsg: "must be an angle in dddmm.mmmm format but was \"bad\""},
 	"Longitude Above 180": {input: withField(3, "18100"), segment: 3,
 		errMsg: "must be at most 180 degrees but was \"18100\""},
 	"Bad EastWest": {input: withField(4, "X"), segment: 4,
 		errMsg: "must be \"E\" or \"W\" but was \"X\""},
 	"Bad FixTime": {input: withField(5, "bad"), segment: 5,
-		errMsg: "must be a time in hhmmss.sss format but was \"bad\": integer part must be 4 to 6 digits"},
+		errMsg: "must be a time in hhmmss.sss format but was \"bad\": integer part must be 5 or 6 digits"},
 	"Bad DataStatus": {input: withField(6, "X"), segment: 6,
 		errMsg: "must be a DataStatus but was \"X\""},
 	"Bad Mode": {input: withField(7, "X"), segment: 7,
@@ -312,13 +312,9 @@ func checkInvariants(t *testing.T, g *GLL) {
 	nmeatest.CheckRange(t, "Longitude", g.Longitude, -180, 180)
 	nmeatest.CheckTime(t, "FixTime", g.FixTime)
 
-	if g.DataStatus != 0 && !g.DataStatus.IsADataStatus() {
-		t.Errorf("invalid DataStatus %d", g.DataStatus)
-	}
+	nmeatest.CheckEnum(t, "DataStatus", g.DataStatus)
 
-	if g.Mode != 0 && !g.Mode.IsAMode() {
-		t.Errorf("invalid Mode %d", g.Mode)
-	}
+	nmeatest.CheckEnum(t, "Mode", g.Mode)
 }
 
 func FuzzParse(f *testing.F) {
@@ -369,5 +365,5 @@ func ExampleParse() {
 	}
 	// Output:
 	// GN: 47.28523, 8.56526 at 092321.000, status A, mode "A"
-	// GP: 49.27417, -123.18533 at 225444.000, status A, mode "Mode(0)"
+	// GP: 49.27417, -123.18533 at 225444.000, status A, mode ""
 }

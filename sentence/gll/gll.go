@@ -17,23 +17,27 @@ type GLL struct {
 	// Talker is the talker ID from element [0] in upper case, e.g. "GP" (GPS) or "GN" (GNSS).
 	Talker string
 
-	// Latitude is the latitude of the fix in decimal degrees, negative in the southern hemisphere.
-	// It is elements [1] ((d)ddmm.mmmm) and [2] ("N" or "S").
+	// Latitude is the latitude of the fix in decimal degrees (-90 to 90), negative in the southern
+	// hemisphere. It is elements [1] (ddmm.mmmm) and [2] ("N" or "S"), and is absent when both are
+	// empty, e.g. before the first fix.
 	Latitude sentence.Optional[float64]
 
-	// Longitude is the longitude of the fix in decimal degrees, negative in the western hemisphere.
-	// It is elements [3] ((d)ddmm.mmmm) and [4] ("E" or "W").
+	// Longitude is the longitude of the fix in decimal degrees (-180 to 180), negative in the
+	// western hemisphere. It is elements [3] (dddmm.mmmm) and [4] ("E" or "W"), and is absent when
+	// both are empty, e.g. before the first fix.
 	Longitude sentence.Optional[float64]
 
-	// FixTime is the UTC time of the fix. It is element [5]; some older receivers (such as the
-	// Garmin 65) omit it.
+	// FixTime is the UTC time of the fix. It is element [5], and is absent when it is empty (until
+	// the receiver knows the time) or when the receiver omits it, as some older ones (such as the
+	// Garmin 65) do.
 	FixTime sentence.Optional[sentence.NMEATime]
 
 	// DataStatus indicates whether the position is valid. It is element [6]; older receivers omit
-	// it.
+	// it, and DataStatus(0) means it was empty or absent.
 	DataStatus sentence.DataStatus
 
-	// Mode is the positioning system mode indicator. It is element [7], which was added in NMEA 2.3.
+	// Mode is the positioning system mode indicator. It is element [7], which was added in NMEA 2.3;
+	// Mode(0) means it was empty or absent.
 	Mode sentence.Mode
 }
 
@@ -71,11 +75,11 @@ func Parse(s string) (*GLL, error) {
 	}
 
 	if n > 6 {
-		gll.DataStatus = segment.Enum(&p, 6, "a DataStatus", sentence.DataStatusString)
+		gll.DataStatus = segment.Enum[sentence.DataStatus](&p, 6, "a DataStatus")
 	}
 
 	if n > 7 {
-		gll.Mode = segment.Enum(&p, 7, "a Mode", sentence.ModeString)
+		gll.Mode = segment.Enum[sentence.Mode](&p, 7, "a Mode")
 	}
 
 	if err := p.Err(); err != nil {

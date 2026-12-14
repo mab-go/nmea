@@ -360,6 +360,129 @@ var goodTestData = map[string]testVec{
 			NavStatus:         UnsafeNavStatus,
 		},
 	},
+	// Source: testdata/corpus/gpsd/cat-ms352.log:8. "999.9000,E" means the magnetic variation is
+	// not available, so it is absent.
+	"Caterpillar MS352 [variation not available]": {
+		input: "$GPRMC,113938.50,A,3842.86006889,N,11705.43645510,W,0.011,46.405,231122,999.9000,E,D*2E",
+		expected: RMC{
+			Talker:     "GP",
+			FixTime:    at(11, 39, 38, 500),
+			DataStatus: sentence.ValidDataStatus,
+			Latitude:   some(38 + 42.86006889/60),
+			Longitude:  some(-(117 + 5.43645510/60)),
+			SpeedKnots: some(0.011),
+			Course:     some(46.405),
+			Date:       on(23, 11, 22),
+			Mode:       sentence.DifferentialMode,
+		},
+	},
+	// Source: testdata/corpus/gpsd/myguide-3100.log:107. A direction without a magnetic variation
+	// (",,W"): the variation is absent.
+	"Typhoon MyGuide 3100 [direction without variation]": {
+		input: "$GPRMC,105036.80,A,5612.9956,N,00306.7155,W,0.198,246.533,081009,,W,A*17",
+		expected: RMC{
+			Talker:     "GP",
+			FixTime:    at(10, 50, 36, 800),
+			DataStatus: sentence.ValidDataStatus,
+			Latitude:   some(56 + 12.9956/60),
+			Longitude:  some(-(3 + 6.7155/60)),
+			SpeedKnots: some(0.198),
+			Course:     some(246.533),
+			Date:       on(8, 10, 9),
+			Mode:       sentence.AutonomousMode,
+		},
+	},
+	// Source: testdata/corpus/gpsd/saab-r4.log:13. A single, empty magnetic variation element
+	// followed by the mode (12 segments).
+	"Saab R4 [single variation element]": {
+		input: "$GPRMC,130711.00,A,5012.790800,N,00806.879600,W,0.5,3.0,010611,,A*6A",
+		expected: RMC{
+			Talker:     "GP",
+			FixTime:    at(13, 7, 11, 0),
+			DataStatus: sentence.ValidDataStatus,
+			Latitude:   some(50 + 12.7908/60),
+			Longitude:  some(-(8 + 6.8796/60)),
+			SpeedKnots: some(0.5),
+			Course:     some(3.0),
+			Date:       on(1, 6, 11),
+			Mode:       sentence.AutonomousMode,
+		},
+	},
+	// Source: testdata/corpus/gpsd/motorola-t805.log:63. A single magnetic variation element ("0",
+	// with no direction, so absent) followed by the mode; no course while stationary.
+	"Motorola T805 [single variation element]": {
+		input: "$GPRMC,212631.000,A,4839.9411,N,00214.9065,E,0.00,,181207,0,A*62",
+		expected: RMC{
+			Talker:     "GP",
+			FixTime:    at(21, 26, 31, 0),
+			DataStatus: sentence.ValidDataStatus,
+			Latitude:   some(48 + 39.9411/60),
+			Longitude:  some(2 + 14.9065/60),
+			SpeedKnots: some(0),
+			Date:       on(18, 12, 7),
+			Mode:       sentence.AutonomousMode,
+		},
+	},
+	// Source: testdata/corpus/gpsd/motorola-t805.log:17. The same form before the first fix: "N" is
+	// the mode, not a direction.
+	"Motorola T805 [single variation element, no fix]": {
+		input: "$GPRMC,212607.891,V,,,,,,,181207,0,N*5C",
+		expected: RMC{
+			Talker:     "GP",
+			FixTime:    at(21, 26, 7, 891),
+			DataStatus: sentence.InvalidDataStatus,
+			Date:       on(18, 12, 7),
+			Mode:       sentence.InvalidMode,
+		},
+	},
+	// Source: testdata/corpus/gpsd/mtk-3301.log:25. The placeholder position of an MTK receiver
+	// before its first fix: "8960.000000,N" is 89 degrees 60 minutes, i.e. 90 degrees north.
+	"MTK-3301 [placeholder position]": {
+		input: "$GPRMC,235946.005,V,8960.000000,N,00000.000000,E,0.000,0.00,050180,,,N*47",
+		expected: RMC{
+			Talker:     "GP",
+			FixTime:    at(23, 59, 46, 5),
+			DataStatus: sentence.InvalidDataStatus,
+			Latitude:   some(90),
+			Longitude:  some(0),
+			SpeedKnots: some(0),
+			Course:     some(0),
+			Date:       on(5, 1, 80),
+			Mode:       sentence.InvalidMode,
+		},
+	},
+	// Scenario: 12 segments ending in "E", which is read as a direction (NMEA 2.0), not as the
+	// mode EstimatedMode after a single variation element
+	"Twelve Segments Ending in E": {
+		input: withChecks("GPRMC,161229.487,A,3723.2475,N,12158.3416,W,0.13,309.62,120598,0,E"),
+		expected: RMC{
+			Talker:            "GP",
+			FixTime:           at(16, 12, 29, 487),
+			DataStatus:        sentence.ValidDataStatus,
+			Latitude:          some(37 + 23.2475/60),
+			Longitude:         some(-(121 + 58.3416/60)),
+			SpeedKnots:        some(0.13),
+			Course:            some(309.62),
+			Date:              on(12, 5, 98),
+			MagneticVariation: some(0),
+		},
+	},
+	// Scenario: a magnetic variation above 180, which is read as "not available"
+	"Variation Above 180": {
+		input: withField(10, "180.1"),
+		expected: RMC{
+			Talker:     "GP",
+			FixTime:    at(16, 12, 29, 487),
+			DataStatus: sentence.ValidDataStatus,
+			Latitude:   some(37 + 23.2475/60),
+			Longitude:  some(-(121 + 58.3416/60)),
+			SpeedKnots: some(0.13),
+			Course:     some(309.62),
+			Date:       on(12, 5, 98),
+			Mode:       sentence.AutonomousMode,
+			NavStatus:  InvalidNavStatus,
+		},
+	},
 }
 
 type badVec struct {
@@ -374,17 +497,17 @@ var badTestData = map[string]badVec{
 	"Proprietary": {input: withField(0, "PXRMC"), segment: 0,
 		errMsg: "must be \"??RMC\" (any talker, case insensitive) but was \"PXRMC\": unexpected sentence type"},
 	"Bad FixTime": {input: withField(1, "bad"), segment: 1,
-		errMsg: "must be a time in hhmmss.sss format but was \"bad\": integer part must be 4 to 6 digits"},
+		errMsg: "must be a time in hhmmss.sss format but was \"bad\": integer part must be 5 or 6 digits"},
 	"FixTime Out of Range": {input: withField(1, "240000"), segment: 1,
 		errMsg: "must be a time in hhmmss.sss format but was \"240000\": hour 24 out of range [0, 23]"},
 	"Bad DataStatus": {input: withField(2, "X"), segment: 2,
 		errMsg: "must be a DataStatus but was \"X\""},
 	"Bad Latitude": {input: withField(3, "bad"), segment: 3,
-		errMsg: "must be an angle in (d)ddmm.mmmm format but was \"bad\""},
+		errMsg: "must be an angle in ddmm.mmmm format but was \"bad\""},
 	"Negative Latitude": {input: withField(3, "-3723.2475"), segment: 3,
-		errMsg: "must be an angle in (d)ddmm.mmmm format but was \"-3723.2475\""},
-	"Latitude Minutes": {input: withField(3, "3760.000"), segment: 3,
-		errMsg: "must have fewer than 60 minutes but was \"3760.000\""},
+		errMsg: "must be an angle in ddmm.mmmm format but was \"-3723.2475\""},
+	"Latitude Minutes": {input: withField(3, "3760.500"), segment: 3,
+		errMsg: "must have at most 60 minutes but was \"3760.500\""},
 	"Latitude Above 90": {input: withField(3, "9000.001"), segment: 3,
 		errMsg: "must be at most 90 degrees but was \"9000.001\""},
 	"Latitude Without Value": {input: withField(3, ""), segment: 3,
@@ -394,9 +517,9 @@ var badTestData = map[string]badVec{
 	"Bad NorthSouth": {input: withField(4, "E"), segment: 4,
 		errMsg: "must be \"N\" or \"S\" but was \"E\""},
 	"Bad Longitude": {input: withField(5, "1e4"), segment: 5,
-		errMsg: "must be an angle in (d)ddmm.mmmm format but was \"1e4\""},
-	"Longitude Minutes": {input: withField(5, "12160"), segment: 5,
-		errMsg: "must have fewer than 60 minutes but was \"12160\""},
+		errMsg: "must be an angle in dddmm.mmmm format but was \"1e4\""},
+	"Longitude Minutes": {input: withField(5, "12160.5"), segment: 5,
+		errMsg: "must have at most 60 minutes but was \"12160.5\""},
 	"Longitude Above 180": {input: withField(5, "18000.001"), segment: 5,
 		errMsg: "must be at most 180 degrees but was \"18000.001\""},
 	"Longitude Without Value": {input: withField(5, ""), segment: 5,
@@ -427,10 +550,15 @@ var badTestData = map[string]badVec{
 		errMsg: "must be a decimal number but was \"NaN\""},
 	"Signed MagneticVariation": {input: withField(10, "-15.5"), segment: 10,
 		errMsg: "must be an unsigned decimal number but was \"-15.5\""},
-	"MagneticVariation Above 180": {input: withField(10, "180.1"), segment: 10,
-		errMsg: "must be at most 180 degrees but was \"180.1\""},
-	"MagneticVariation Without Value": {input: withField(10, ""), segment: 10,
-		errMsg: "must not be empty when segment [11] is \"E\""},
+	"Bad Direction Without Variation": {
+		input:   withChecks("GPRMC,161229.487,A,3723.2475,N,12158.3416,W,0.13,309.62,120598,,X,A"),
+		segment: 11, errMsg: "must be \"E\" or \"W\" but was \"X\""},
+	"Bad Single Variation Element": {
+		input:   withChecks("GPRMC,161229.487,A,3723.2475,N,12158.3416,W,0.13,309.62,120598,-1,A"),
+		segment: 10, errMsg: "must be at least 0 but was \"-1\""},
+	"Twelve Segments, Neither Direction Nor Mode": {
+		input:   withChecks("GPRMC,161229.487,A,3723.2475,N,12158.3416,W,0.13,309.62,120598,0,X"),
+		segment: 11, errMsg: "must be \"E\" or \"W\" but was \"X\""},
 	"MagneticVariation Without Direction": {input: withField(11, ""), segment: 11,
 		errMsg: "must not be empty when segment [10] is \"015.5\""},
 	"Bad MagneticVariation Direction": {input: withField(11, "N"), segment: 11,
@@ -668,17 +796,11 @@ func checkInvariants(t *testing.T, r *RMC) {
 	nmeatest.CheckDate(t, "Date", r.Date)
 	nmeatest.CheckRange(t, "MagneticVariation", r.MagneticVariation, -180, 180)
 
-	if r.DataStatus != 0 && !r.DataStatus.IsADataStatus() {
-		t.Errorf("invalid DataStatus %d", r.DataStatus)
-	}
+	nmeatest.CheckEnum(t, "DataStatus", r.DataStatus)
 
-	if r.Mode != 0 && !r.Mode.IsAMode() {
-		t.Errorf("invalid Mode %d", r.Mode)
-	}
+	nmeatest.CheckEnum(t, "Mode", r.Mode)
 
-	if r.NavStatus != 0 && !r.NavStatus.IsANavStatus() {
-		t.Errorf("invalid NavStatus %d", r.NavStatus)
-	}
+	nmeatest.CheckEnum(t, "NavStatus", r.NavStatus)
 }
 
 // addSeeds adds every sentence that the tests in this file parse to the seed corpus of f
@@ -758,6 +880,6 @@ func ExampleParse() {
 	// Output:
 	// GN: status A, 48.217515, 8.414498, 6.56 kn, course 175.87, mode "A"
 	//   fixed at 2015-10-10T09:15:03Z
-	// GP: status A, 37.387458, -121.972360, 0.13 kn, course 309.62, mode "Mode(0)"
+	// GP: status A, 37.387458, -121.972360, 0.13 kn, course 309.62, mode ""
 	//   fixed at 1998-05-12T16:12:29.487Z
 }

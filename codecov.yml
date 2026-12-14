@@ -1,9 +1,6 @@
 codecov:
   branch: main
 
-ignore:
-  - "**/*_gen.go"
-
 coverage:
   status:
     project:

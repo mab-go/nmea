@@ -236,11 +236,26 @@ var goodTestData = map[string]testVec{
 			Satellites: []SatelliteInfo{sat(120, 30, 200, 40), sat(158, 31, 201, 41), sat(193, 60, 100, 45), sat(202, 10, 50, 20)},
 		},
 	},
+	// Source: testdata/corpus/gpsd/quectel-eg25-g.log:857. The fourth block has an elevation and
+	// azimuth but no ID, so it is skipped.
+	"Quectel EG25-G [block without ID]": {
+		input: "$GLGSV,2,2,08,81,11,130,17,68,38,195,16,70,10,331,,,56,279,,1*7A",
+		expected: GSV{
+			Talker: "GL", TotalMessages: 2, MessageNumber: 2, SatellitesInView: 8,
+			Satellites: []SatelliteInfo{sat(81, 11, 130, 17), sat(68, 38, 195, 16), sat(70, 10, 331, none)},
+			SignalID:   someInt(1),
+		},
+	},
+	// Scenario: a block with only an SNR and no ID is skipped
+	"Block Without ID [only SNR present]": {
+		input:    withChecks("GPGSV,1,1,01,,,,30"),
+		expected: GSV{Talker: "GP", TotalMessages: 1, MessageNumber: 1, SatellitesInView: 1},
+	},
 	// Scenario: every range at a bound, and literal zeros (present, not absent)
 	"Range Bounds": {
-		input: withChecks("GNGSV,9,9,99,1,0,0,0,999,90,359,99,0001,00,000,00,F"),
+		input: withChecks("GNGSV,99,99,99,1,0,0,0,999,90,359,99,0001,00,000,00,F"),
 		expected: GSV{
-			Talker: "GN", TotalMessages: 9, MessageNumber: 9, SatellitesInView: 99,
+			Talker: "GN", TotalMessages: 99, MessageNumber: 99, SatellitesInView: 99,
 			Satellites: []SatelliteInfo{sat(1, 0, 0, 0), sat(999, 90, 359, 99), sat(1, 0, 0, 0)},
 			SignalID:   someInt(15),
 		},
@@ -286,9 +301,9 @@ var badTestData = map[string]badVec{
 	"Bad TotalMessages": {input: withField(1, "two"), segment: 1,
 		errMsg: "must be an integer but was \"two\""},
 	"Zero TotalMessages": {input: withField(1, "0"), segment: 1,
-		errMsg: "must be within [1, 9] but was \"0\""},
-	"TotalMessages Above 9": {input: withField(1, "10"), segment: 1,
-		errMsg: "must be within [1, 9] but was \"10\""},
+		errMsg: "must be within [1, 99] but was \"0\""},
+	"TotalMessages Above 99": {input: withField(1, "100"), segment: 1,
+		errMsg: "must be within [1, 99] but was \"100\""},
 	"Empty MessageNumber": {input: withField(2, ""), segment: 2,
 		errMsg: "must not be empty"},
 	"Bad MessageNumber": {input: withField(2, "1.0"), segment: 2,
@@ -309,10 +324,10 @@ var badTestData = map[string]badVec{
 		errMsg: "must be at least 1 but was \"0\""},
 	"Negative ID": {input: withField(16, "-14"), segment: 16,
 		errMsg: "must be at least 1 but was \"-14\""},
-	"Empty ID": {input: withField(12, ""), segment: 12,
-		errMsg: "must not be empty when the rest of its satellite block is present"},
-	"Empty ID [only SNR present]": {input: withChecks("GPGSV,1,1,01,,,,30"), segment: 4,
-		errMsg: "must not be empty when the rest of its satellite block is present"},
+	"Bad Elevation in Block Without ID": {input: withChecks("GPGSV,2,1,08,03,23,224,38,09,06,037,00,,91,314,41,14,75,015,44"), segment: 13,
+		errMsg: "must be within [0, 90] but was \"91\""},
+	"Bad SNR in Block Without ID": {input: withChecks("GPGSV,1,1,01,,,,x"), segment: 7,
+		errMsg: "must be an integer but was \"x\""},
 	"Bad Elevation": {input: withField(5, "2.5"), segment: 5,
 		errMsg: "must be an integer but was \"2.5\""},
 	"Negative Elevation": {input: withField(9, "-1"), segment: 9,
@@ -448,13 +463,13 @@ func TestParse_firstErrorWins(t *testing.T) {
 		input   string
 		segment int
 	}{
-		"Header Then Everything":   {input: withChecks("GPGSV,0,5,-1,0,91,360,100,,1,,,x"), segment: 1},
-		"MessageNumber Then Block": {input: withChecks("GPGSV,2,3,08,0,23,224,38"), segment: 2},
-		"Empty ID Then Elevation":  {input: withChecks("GPGSV,1,1,01,,91,,"), segment: 4},
-		"Block Then Partial Block": {input: withChecks("GPGSV,1,1,02,01,91,100,20,02,20"), segment: 5},
-		"Bad Block Then Fifth":     {input: withChecks("GPGSV,2,1,08,03,23,224,38,09,06,037,00,11,17,314,41,14,75,015,999,17,10,100,20"), segment: 19},
-		"Block Then SignalID":      {input: withChecks("GPGSV,1,1,01,01,10,100,999,X"), segment: 7},
-		"Block Then Hex SignalID":  {input: withChecks("GPGSV,1,1,01,01,10,100,999,B"), segment: 7},
+		"Header Then Everything":    {input: withChecks("GPGSV,0,5,-1,0,91,360,100,,1,,,x"), segment: 1},
+		"MessageNumber Then Block":  {input: withChecks("GPGSV,2,3,08,0,23,224,38"), segment: 2},
+		"No ID, Then Bad Elevation": {input: withChecks("GPGSV,1,1,01,,91,360,"), segment: 5},
+		"Block Then Partial Block":  {input: withChecks("GPGSV,1,1,02,01,91,100,20,02,20"), segment: 5},
+		"Bad Block Then Fifth":      {input: withChecks("GPGSV,2,1,08,03,23,224,38,09,06,037,00,11,17,314,41,14,75,015,999,17,10,100,20"), segment: 19},
+		"Block Then SignalID":       {input: withChecks("GPGSV,1,1,01,01,10,100,999,X"), segment: 7},
+		"Block Then Hex SignalID":   {input: withChecks("GPGSV,1,1,01,01,10,100,999,B"), segment: 7},
 	}
 	for title, tt := range tests {
 		t.Run(title, func(t *testing.T) {
@@ -528,8 +543,8 @@ func checkInvariants(t *testing.T, g *GSV) {
 		t.Errorf("invalid Talker %q", g.Talker)
 	}
 
-	if g.TotalMessages < 1 || g.TotalMessages > 9 {
-		t.Errorf("TotalMessages = %d is outside [1, 9]", g.TotalMessages)
+	if g.TotalMessages < 1 || g.TotalMessages > 99 {
+		t.Errorf("TotalMessages = %d is outside [1, 99]", g.TotalMessages)
 	}
 
 	if g.MessageNumber < 1 || g.MessageNumber > g.TotalMessages {

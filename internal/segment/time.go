@@ -38,18 +38,15 @@ func parseNMEATime(s string) (sentence.NMEATime, error) {
 }
 
 // parseNMEATimeIntPart extracts hour, minute, and second from the integer portion of an NMEA time
-// string (format: (h)hmmss — exactly 4, 5, or 6 ASCII digits).
+// string (format: (h)hmmss — exactly 5 or 6 ASCII digits).
 func parseNMEATimeIntPart(intPart string) (hour, minute, second int, err error) {
-	if len(intPart) < 4 || len(intPart) > 6 {
-		return 0, 0, 0, fmt.Errorf("integer part must be 4 to 6 digits")
+	if len(intPart) < 5 || len(intPart) > 6 {
+		return 0, 0, 0, fmt.Errorf("integer part must be 5 or 6 digits")
 	}
 
 	secondStr := intPart[len(intPart)-2:]
 	minuteStr := intPart[len(intPart)-4 : len(intPart)-2]
 	hourStr := intPart[:len(intPart)-4]
-	if hourStr == "" {
-		hourStr = "0"
-	}
 
 	hour, err = strconv.Atoi(hourStr)
 	if err != nil || !allDigits(hourStr) {

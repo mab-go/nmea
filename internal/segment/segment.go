@@ -3,6 +3,7 @@
 package segment
 
 import (
+	"encoding"
 	"errors"
 	"fmt"
 	"math"
@@ -22,8 +23,9 @@ import (
 // Unless documented otherwise, an empty segment yields an absent (zero) value without error,
 // because NMEA uses empty fields for data that is not available.
 type Parser struct {
-	segments []string
-	err      error
+	segments     []string
+	encapsulated bool // the sentence starts with "!" (an encapsulation sentence), not "$"
+	err          error
 }
 
 // Parse verifies the framing and checksum of the NMEA sentence s (see [sentence.VerifyChecksum])
@@ -39,7 +41,8 @@ func (p *Parser) Parse(s string) error {
 	}
 
 	s = strings.TrimRight(s, "\r\n")
-	p.segments = strings.Split(s[1:len(s)-3], ",") // drop "$" and "*hh"
+	p.segments = strings.Split(s[1:len(s)-3], ",") // drop "$" (or "!") and "*hh"
+	p.encapsulated = s[0] == '!'
 
 	return nil
 }
@@ -56,12 +59,20 @@ func (p *Parser) SegmentCount() int {
 }
 
 // Address verifies that segment [0], the address field, is a talker ID (two ASCII letters, not
-// "P" for proprietary) followed by formatter (case-insensitive), and returns the talker ID in upper
-// case. On a mismatch it records a [*sentence.ParsingError] that wraps
+// "P" for proprietary) followed by formatter (case-insensitive), in a sentence that starts with
+// "$", and returns the talker ID in upper case. On a mismatch, or for an encapsulation sentence
+// (one that starts with "!"), it records a [*sentence.ParsingError] that wraps
 // [sentence.ErrUnexpectedType].
 func (p *Parser) Address(formatter string) string {
 	seg, ok := p.segment(0)
 	if !ok {
+		return ""
+	}
+
+	if p.encapsulated {
+		msg := fmt.Sprintf("must be %q after \"$\" but was %q after \"!\" (an encapsulation sentence)", "??"+formatter, seg)
+		p.fail(0, msg, sentence.ErrUnexpectedType)
+
 		return ""
 	}
 
@@ -206,29 +217,39 @@ func (p *Parser) OptionalDate(i int) sentence.Optional[sentence.NMEADate] {
 	return sentence.Optional[sentence.NMEADate]{V: d, Valid: true}
 }
 
-// Latitude parses a latitude in (d)ddmm.mmmm format in segment i with its hemisphere ("N" or "S")
-// in segment j, and returns signed decimal degrees (south is negative). See Signed for the rules
-// on empty segments.
+// Latitude parses a latitude in ddmm.mmmm format (at least two digits of degrees) in segment i
+// with its hemisphere ("N" or "S") in segment j, and returns signed decimal degrees (south is
+// negative). See Signed for the rules on empty segments, and degreesMinutes for the value.
 func (p *Parser) Latitude(i, j int) sentence.Optional[float64] {
 	return p.hemisphere(i, j, "N", "S", func(seg string) (float64, bool) {
-		return p.degreesMinutes(i, seg, 90)
+		return p.degreesMinutes(i, seg, 2, 90)
 	})
 }
 
-// Longitude parses a longitude in (d)ddmm.mmmm format in segment i with its hemisphere ("E" or
-// "W") in segment j, and returns signed decimal degrees (west is negative). See Signed for the
-// rules on empty segments.
+// Longitude parses a longitude in dddmm.mmmm format (at least three digits of degrees) in segment
+// i with its hemisphere ("E" or "W") in segment j, and returns signed decimal degrees (west is
+// negative). See Signed for the rules on empty segments, and degreesMinutes for the value.
 func (p *Parser) Longitude(i, j int) sentence.Optional[float64] {
 	return p.hemisphere(i, j, "E", "W", func(seg string) (float64, bool) {
-		return p.degreesMinutes(i, seg, 180)
+		return p.degreesMinutes(i, seg, 3, 180)
 	})
 }
 
-// Signed parses an unsigned decimal number of degrees, at most maxDeg, in segment i with its
-// direction (pos or neg, case-insensitive) in segment j, and returns it signed (neg is negative).
-// An example is RMC magnetic variation ("015.5,E"). If both segments are empty, the value is
-// absent; if only one is empty, that segment is an error.
-func (p *Parser) Signed(i, j int, maxDeg float64, pos, neg string) sentence.Optional[float64] {
+// Signed parses an unsigned decimal number in segment i with its direction (pos or neg,
+// case-insensitive) in segment j, and returns it signed (neg is negative). An example is RMC
+// magnetic variation ("015.5,E"). If segment i is empty, the value is absent and segment j must be
+// empty, pos or neg (receivers send e.g. ",,W" when they do not know the value); if only segment j
+// is empty, it is an error.
+func (p *Parser) Signed(i, j int, pos, neg string) sentence.Optional[float64] {
+	if seg, ok := p.segment(i); ok && seg == "" {
+		dir, ok := p.segment(j)
+		if ok && dir != "" && !strings.EqualFold(dir, pos) && !strings.EqualFold(dir, neg) {
+			p.fail(j, fmt.Sprintf("must be %q or %q but was %q", pos, neg, dir), nil)
+		}
+
+		return sentence.Optional[float64]{}
+	}
+
 	return p.hemisphere(i, j, pos, neg, func(seg string) (float64, bool) {
 		if seg[0] == '+' || seg[0] == '-' {
 			p.fail(i, fmt.Sprintf("must be an unsigned decimal number but was %q", seg), nil)
@@ -236,34 +257,31 @@ func (p *Parser) Signed(i, j int, maxDeg float64, pos, neg string) sentence.Opti
 			return 0, false
 		}
 
-		v, ok := p.decimal(i, seg)
-		if ok && v > maxDeg {
-			p.fail(i, fmt.Sprintf("must be at most %g degrees but was %q", maxDeg, seg), nil)
-
-			return 0, false
-		}
-
-		return v, ok
+		return p.decimal(i, seg)
 	})
 }
 
-// Enum parses segment i of p using parse, typically an enumer-generated <Type>String function. An
-// empty segment returns the zero value of T without error (enum types in this module start at
-// iota + 1, so zero means "field not present"). name describes T in error messages, e.g.
-// "a FixQuality".
+// Enum parses segment i of p as an enum of type T, with T's UnmarshalText method (which, for the
+// enum types of this module, reads the NMEA text of a value in either case). An empty segment
+// returns the zero value of T without error (zero means "field not present"). name describes T in
+// error messages, e.g. "a FixQuality". Call it as Enum[gga.FixQuality](p, 6, "a FixQuality").
 //
 //nolint:ireturn // T is a concrete enum type at every call site, not an interface.
-func Enum[T ~int](p *Parser, i int, name string, parse func(string) (T, error)) T {
-	var zero T
+func Enum[T any, PT interface {
+	*T
+	encoding.TextUnmarshaler
+}](p *Parser, i int, name string) T {
+	var val T
 
 	seg, ok := p.segment(i)
 	if !ok || seg == "" {
-		return zero
+		return val
 	}
 
-	val, err := parse(seg)
-	if err != nil {
+	if err := PT(&val).UnmarshalText([]byte(seg)); err != nil {
 		p.fail(i, fmt.Sprintf("must be %s but was %q", name, seg), nil)
+
+		var zero T
 
 		return zero
 	}
@@ -397,36 +415,38 @@ func (p *Parser) hemisphere(i, j int, pos, neg string, value func(string) (float
 	return sentence.Optional[float64]{}
 }
 
-// degreesMinutes parses seg, the non-empty segment i, as an angle in (d)ddmm.mmmm format (degrees
-// followed by two digits of whole minutes) of at most maxDeg degrees, and returns decimal degrees.
-// The minutes are parsed separately from the degrees, so no precision is lost to large values.
-func (p *Parser) degreesMinutes(i int, seg string, maxDeg int) (float64, bool) {
-	if seg[0] == '+' || seg[0] == '-' || !isDecimal(seg) {
-		p.fail(i, fmt.Sprintf("must be an angle in (d)ddmm.mmmm format but was %q", seg), nil)
-
-		return 0, false
-	}
-
+// degreesMinutes parses seg, the non-empty segment i, as an unsigned angle of at most maxDeg
+// degrees in ddmm.mmmm format: at least degDigits digits of degrees, two digits of whole minutes
+// and optional decimals of minutes. It returns decimal degrees. The minimum number of digits keeps
+// decimal degrees (e.g. "48.1173") from being read as minutes. Exactly 60 minutes is accepted
+// (e.g. "4860.000" is 49 degrees): receivers round 59.99999 minutes to it, and some MTK receivers
+// report the position 8960.0000,N before their first fix. The minutes are parsed separately from
+// the degrees, so no precision is lost to large values.
+func (p *Parser) degreesMinutes(i int, seg string, degDigits, maxDeg int) (float64, bool) {
 	whole := strings.IndexByte(seg, '.')
 	if whole < 0 {
 		whole = len(seg)
 	}
 
-	split := max(whole-2, 0) // the degrees are everything before the two digits of whole minutes
+	if seg[0] == '+' || seg[0] == '-' || !isDecimal(seg) || whole < degDigits+2 {
+		format := strings.Repeat("d", degDigits) + "mm.mmmm"
+		p.fail(i, fmt.Sprintf("must be an angle in %s format but was %q", format, seg), nil)
 
-	deg := 0
-	if split > 0 {
-		var err error
-		if deg, err = strconv.Atoi(seg[:split]); err != nil || deg > maxDeg {
-			p.fail(i, fmt.Sprintf("must be at most %d degrees but was %q", maxDeg, seg), nil)
+		return 0, false
+	}
 
-			return 0, false
-		}
+	split := whole - 2 // the degrees are everything before the two digits of whole minutes
+
+	deg, err := strconv.Atoi(seg[:split])
+	if err != nil || deg > maxDeg {
+		p.fail(i, fmt.Sprintf("must be at most %d degrees but was %q", maxDeg, seg), nil)
+
+		return 0, false
 	}
 
 	minutes, _ := strconv.ParseFloat(seg[split:], 64) // a valid decimal: seg is one
-	if minutes >= 60 {
-		p.fail(i, fmt.Sprintf("must have fewer than 60 minutes but was %q", seg), nil)
+	if minutes > 60 {
+		p.fail(i, fmt.Sprintf("must have at most 60 minutes but was %q", seg), nil)
 
 		return 0, false
 	}
