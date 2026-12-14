@@ -111,10 +111,11 @@ It is the package's `ExampleParse`, which `go test` runs. Each sentence package 
 - **Talkers:** every package accepts any two-letter talker ID (`GP` GPS, `GN` multi-GNSS, `GL`
   GLONASS, `GA` Galileo, `GB`/`BD` BeiDou, `GQ` QZSS, …) and records it in the `Talker` field.
   Proprietary sentences (`$P…`) are not parsed.
-- **NMEA versions:** sentences from NMEA 2.0 to 4.11 parse. Fields that later versions added (mode
-  indicators, RMC navigational status, GSA system ID, GSV signal ID) are read when present and are
-  absent otherwise; extra trailing fields are ignored (except in GSV, where they are ambiguous, and
-  in the 30-element GSA form with 24 satellite slots).
+- **NMEA versions:** sentences from NMEA 2.0 to 4.11 parse, as does the NMEA 1.5 GLL form without
+  time and status (but not the NMEA 1.x VTG form; see Known Limitations). Fields that later
+  versions added (mode indicators, RMC navigational status, GSA system ID, GSV signal ID) are read
+  when present and are absent otherwise; extra trailing fields are ignored (except in GSV, where
+  they are ambiguous, and in the 30-element GSA form with 24 satellite slots).
 - **Receiver quirks:** forms that real receivers send outside the standard are accepted where
   their meaning is unambiguous, and documented on the fields they affect: RMC magnetic variation
   sent as `999.9` (not available), as a direction without a value, or as a single element before
