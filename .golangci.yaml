@@ -32,9 +32,20 @@ linters:
     depguard:
       rules:
         main:
+          files:
+            - $all
+            - "!**/tools/crosscheck/**"
           allow:
             - $gostd
             - github.com/mab-go/nmea
+        # The cross-check tool is a separate module, so the library keeps zero dependencies.
+        crosscheck:
+          files:
+            - "**/tools/crosscheck/**"
+          allow:
+            - $gostd
+            - github.com/mab-go/nmea
+            - github.com/adrianmo/go-nmea
     gosec:
       excludes:
         - G115

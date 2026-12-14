@@ -20,6 +20,11 @@ extension workflow — follow the patterns in `sentence/gga/` exactly.
 ```
 nmea.go                    — nmea.Parse: dispatches to the sentence packages
 nmea_test.go
+corpus_test.go             — TestCorpus: every line of testdata/corpus must parse (or be an expected failure)
+testdata/corpus/
+  README.md                — provenance and license of every log
+  expected-failures.txt    — "file:line category reason" for corpus lines that must fail
+  gpsd/*.log               — real receiver logs from the GPSD project (BSD-2-Clause); emails removed
 internal/
   segment/                 — segment.Parser: splits a sentence and reads typed fields (not public)
     segment.go             — Parse, Address, Optional*/Required*, Measure, Latitude/Longitude, Signed, Enum
@@ -46,6 +51,9 @@ sentence/
     gsa.go / enum.go / enum_gen.go / gsa_test.go
 tools/
   cover-check.sh           — per-package coverage floor, generated code excluded (make cover:check)
+  crosscheck/              — nested module: compares results with adrianmo/go-nmea over the corpus
+    main.go / explain.go   — comparers per sentence type; explain() maps differences to rules
+    KNOWN_DIFFERENCES.md   — every accepted difference from go-nmea, with its rule ID
 .agents/
   skills/                  — agent skills (symlinked from .claude/skills)
 .claude/
@@ -60,9 +68,15 @@ CLAUDE.md                  — symlink → AGENTS.md
 ## Adding a New Sentence Type
 
 Create `sentence/<type>/` (lower case, e.g. `rmc`) with `<type>.go` and `<type>_test.go`, plus
-`enum.go`/`enum_gen.go` if the sentence has enums of its own. Then register it in `nmea.go`
-(`parsers` map and the `Parse` doc comment) and in `nmea_test.go` (`direct` and
-`dispatchTestData`), and update the Project Structure tree and the README.
+`enum.go`/`enum_gen.go` if the sentence has enums of its own. Then:
+
+- register it in `nmea.go` (`parsers` map and the `Parse` doc comment) and in `nmea_test.go`
+  (`direct` and `dispatchTestData`);
+- add it to `corpusTypes` in `corpus_test.go`, and make every corpus line of the type parse (or
+  list it, with a reason, in `testdata/corpus/expected-failures.txt`);
+- add a comparer for it to `tools/crosscheck/main.go`, and fix or explain (in `explain.go` and
+  `KNOWN_DIFFERENCES.md`) every difference `make crosscheck` reports;
+- update the Project Structure tree and the README.
 
 ### `<type>.go`
 
@@ -242,8 +256,9 @@ Input rules:
 
 ## Verification
 
-Treat any change as incomplete until **`make test lint cover:check`** passes. Run `make generate`
-whenever `enum.go` is created or modified, and `make fuzz` after changing parsing code.
+Treat any change as incomplete until **`make test lint cover:check`** passes (it includes the
+corpus test). Run `make generate` whenever `enum.go` is created or modified, and `make fuzz` and
+`make crosscheck` after changing parsing code.
 
 The module declares `go 1.22` and CI tests on Go 1.22.x and the latest release: do not use
 language or library features newer than Go 1.22 (e.g. range-over-func iterators, `iter`,
@@ -255,6 +270,7 @@ language or library features newer than Go 1.22 (e.g. range-over-func iterators,
 | `make lint` | golangci-lint, including doc comments on every exported identifier (run `make setup` first) |
 | `make cover:check` | fail if any package is below 95% statement coverage, generated code excluded |
 | `make fuzz` | run every fuzz target for `FUZZTIME` (default 30s) each |
+| `make crosscheck` | compare with github.com/adrianmo/go-nmea over `testdata/corpus` (needs network for the first run) |
 | `make vuln` | govulncheck |
 | `make generate` | regenerate `enum_gen.go` files (enumer needs Go 1.25+ to run) |
 | `make fmt` | goimports formatting |
@@ -274,6 +290,7 @@ After any structural change, update the corresponding documentation:
 | New accessor added to `segment.Parser` | Its doc comment; the template above if it is a new pattern |
 | Interface `NMEASentence` changed | All sentence structs (each has a compile-time check) |
 | Error contract changed | `sentence/errors.go`, `nmeatest.Classify`, the table above, README |
+| Corpus log added | `testdata/corpus/README.md` (source, license, receiver) |
 | New convention established | Conventions sections in this file |
 
 Only update docs when something has genuinely changed — no cosmetic edits.
