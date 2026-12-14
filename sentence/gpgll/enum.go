@@ -36,8 +36,8 @@ const (
 	InvalidDataStatus // V
 )
 
-// Mode indicates the operating mode of a positioning system. It can be one of "A", "D",
-// "E", "M", or "N".
+// Mode indicates the operating mode of a positioning system (the NMEA 2.3+ "FAA mode
+// indicator"). It can be one of "A", "D", "E", "M", "N", "S", or (NMEA 4.10+) "F", "R", or "P".
 type Mode int
 
 const (
@@ -55,6 +55,18 @@ const (
 
 	// InvalidMode represents an invalid operating mode.
 	InvalidMode // N
+
+	// SimulatorMode represents a simulated operating mode.
+	SimulatorMode // S
+
+	// FloatRTKMode represents a float Real Time Kinematic operating mode (NMEA 4.10+).
+	FloatRTKMode // F
+
+	// RTKMode represents a fixed-integer Real Time Kinematic operating mode (NMEA 4.10+).
+	RTKMode // R
+
+	// PreciseMode represents a precise operating mode (NMEA 4.10+).
+	PreciseMode // P
 )
 
 //go:generate go run github.com/dmarkham/enumer@v1.6.3 -type=NorthSouth,EastWest,DataStatus,Mode -text -linecomment -transform=first-upper -output=enum_gen.go

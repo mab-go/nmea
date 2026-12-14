@@ -12,8 +12,10 @@ import (
 // terminator ("\r\n" or "\n"), as read from a serial port or log file, is ignored.
 //
 // It returns nil if the sentence is valid, an error wrapping [ErrMalformedSentence] if the sentence
-// is not framed as "$<body>*hh", or an error wrapping [ErrChecksumMismatch] if the checksum
-// calculated over <body> differs from hh. Hexadecimal digits in hh may be upper- or lowercase.
+// is not framed as "$<body>*hh" or <body> contains a byte that is not printable ASCII or is a
+// reserved delimiter ("$" or "!", e.g. from two sentences run together), or an error wrapping
+// [ErrChecksumMismatch] if the checksum calculated over <body> differs from hh. Hexadecimal digits
+// in hh may be upper- or lowercase.
 func VerifyChecksum(sentence string) error {
 	_, err := verifyChecksum(sentence)
 
@@ -30,50 +32,74 @@ func trimTerminator(s string) string {
 // verifyChecksum implements VerifyChecksum. On success it also returns the sentence body: the text
 // between "$" and "*", with any line terminator removed.
 func verifyChecksum(sentence string) (string, error) {
-	s := trimTerminator(sentence)
-
-	if s == "" {
-		return "", fmt.Errorf("%w: sentence is empty", ErrMalformedSentence)
-	}
-
-	if s[0] != '$' {
-		return "", fmt.Errorf("%w: character [0] must be \"$\" but was %q", ErrMalformedSentence, s[:1])
-	}
-
-	star := strings.IndexByte(s, '*')
-	if star < 0 {
-		return "", fmt.Errorf("%w: sentence does not contain a checksum", ErrMalformedSentence)
-	}
-
-	declared := s[star+1:]
-	if len(declared) != 2 {
-		return "", fmt.Errorf(
-			"%w: there must be exactly 2 characters after \"*\" but there were %d",
-			ErrMalformedSentence,
-			len(declared),
-		)
-	}
-
-	declaredVal, err := strconv.ParseUint(declared, 16, 8)
+	body, declared, err := splitSentence(trimTerminator(sentence))
 	if err != nil {
-		return "", fmt.Errorf("%w: checksum %q is not a 2-digit hexadecimal number", ErrMalformedSentence, declared)
+		return "", err
 	}
 
-	body := s[1:star]
-
-	var calculated byte
-	for i := range len(body) {
-		calculated ^= body[i]
+	calculated, err := checksumBody(body)
+	if err != nil {
+		return "", err
 	}
 
-	if calculated != byte(declaredVal) {
+	if calculated != declared {
 		return "", fmt.Errorf(
-			"%w: calculated checksum value \"%02X\" does not match sentence-specified value of \"%s\"",
+			"%w: calculated checksum value \"%02X\" does not match sentence-specified value of \"%02X\"",
 			ErrChecksumMismatch,
 			calculated,
-			strings.ToUpper(declared),
+			declared,
 		)
 	}
 
 	return body, nil
+}
+
+// splitSentence splits s, which must be framed as "$<body>*hh", into its body and the value of its
+// two-digit hexadecimal checksum hh.
+func splitSentence(s string) (string, byte, error) {
+	if s == "" {
+		return "", 0, fmt.Errorf("%w: sentence is empty", ErrMalformedSentence)
+	}
+
+	if s[0] != '$' {
+		return "", 0, fmt.Errorf("%w: character [0] must be \"$\" but was %q", ErrMalformedSentence, s[:1])
+	}
+
+	star := strings.IndexByte(s, '*')
+	if star < 0 {
+		return "", 0, fmt.Errorf("%w: sentence does not contain a checksum", ErrMalformedSentence)
+	}
+
+	hh := s[star+1:]
+	if len(hh) != 2 {
+		return "", 0, fmt.Errorf(
+			"%w: there must be exactly 2 characters after \"*\" but there were %d",
+			ErrMalformedSentence,
+			len(hh),
+		)
+	}
+
+	declared, err := strconv.ParseUint(hh, 16, 8)
+	if err != nil {
+		return "", 0, fmt.Errorf("%w: checksum %q is not a 2-digit hexadecimal number", ErrMalformedSentence, hh)
+	}
+
+	return s[1:star], byte(declared), nil
+}
+
+// checksumBody returns the XOR of every byte of body. It returns an error if body contains a byte
+// that is not printable ASCII or is a reserved start delimiter ("$" or "!"); the latter usually
+// means two sentences ran together on a noisy line.
+func checksumBody(body string) (byte, error) {
+	var calculated byte
+	for i := range len(body) {
+		c := body[i]
+		if c < 0x20 || c > 0x7E || c == '$' || c == '!' {
+			return 0, fmt.Errorf("%w: invalid character %q at position %d", ErrMalformedSentence, body[i:i+1], i+1)
+		}
+
+		calculated ^= c
+	}
+
+	return calculated, nil
 }

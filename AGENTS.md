@@ -177,6 +177,10 @@ Error kinds (callers rely on these, so keep them stable):
 Input rules:
 
 - A trailing `\r\n` / `\n` is ignored; anything else after the checksum is malformed.
+- The body must be printable ASCII without a reserved `$` or `!` (a sign of two sentences run
+  together); anything else is malformed.
+- Deliberately lenient: the 82-character limit is not enforced, and sentence types, enum values
+  and units match case-insensitively.
 - Empty segments mean "not available" and yield zero values without error (enums: the zero value,
   which no named constant uses; units via `RequireStringOrEmpty`: `""`). Use `RequireString` only
   for segments that may never be empty.

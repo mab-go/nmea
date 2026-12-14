@@ -32,12 +32,14 @@ type GPGLL struct {
 	EastWest EastWest
 
 	// FixTime is the time at which the GPS fix was acquired (typically UTC). It is element [5] of
-	// a GPGLL input. An empty time field yields a zero [sentence.NMEATime] without error. Wire
-	// format and validation: see [sentence.NMEATime].
+	// a GPGLL input. An empty or absent time field (some older receivers, such as the Garmin 65,
+	// omit it) yields a zero [sentence.NMEATime] without error. Wire format and validation: see
+	// [sentence.NMEATime].
 	FixTime sentence.NMEATime
 
 	// DataStatus represents the status of the GPS fix. It can be either "A" (valid) or "V"
-	// (invalid). It is element [6] of a GPGLL input.
+	// (invalid). It is element [6] of a GPGLL input. It is DataStatus(0) for sentences from older
+	// receivers that omit it.
 	DataStatus DataStatus
 
 	// Mode indicates the operating mode of a positioning system. It is element [7] of a GPGLL
@@ -56,8 +58,9 @@ func (g GPGLL) GetSentenceType() string {
 var _ sentence.NMEASentence = GPGLL{}
 
 // Parse parses a GPGLL input string and returns a pointer to a GPGLL struct (or an error if the
-// input is invalid). Both NMEA 2.3+ sentences (with a Mode field) and earlier sentences (without
-// one) are accepted. A trailing line terminator is ignored. See [sentence.ErrMalformedSentence],
+// input is invalid). Only the position (elements [1]-[4]) is required: FixTime, DataStatus, and
+// Mode are trailing fields that older receivers omit, and they are left at their zero values when
+// absent. A trailing line terminator is ignored. See [sentence.ErrMalformedSentence],
 // [sentence.ErrChecksumMismatch], [sentence.ErrUnexpectedType], and [sentence.ParsingError] for the
 // errors it can return.
 func Parse(s string) (*GPGLL, error) {
@@ -72,11 +75,17 @@ func Parse(s string) (*GPGLL, error) {
 		NorthSouth: segments.AsNorthSouth(2),
 		Longitude:  segments.AsFloat64(3),
 		EastWest:   segments.AsEastWest(4),
-		FixTime:    segments.AsNMEATime(5),
-		DataStatus: segments.AsDataStatus(6),
 	}
 
-	if segments.SegmentCount() > 7 { // Mode was added in NMEA 2.3
+	// Trailing fields that older receivers omit (Mode, for example, was added in NMEA 2.3)
+	n := segments.SegmentCount()
+	if n > 5 {
+		gpgll.FixTime = segments.AsNMEATime(5)
+	}
+	if n > 6 {
+		gpgll.DataStatus = segments.AsDataStatus(6)
+	}
+	if n > 7 {
 		gpgll.Mode = segments.AsMode(7)
 	}
 
