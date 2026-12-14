@@ -138,6 +138,24 @@ var goodTestData = map[string]testVec{
 			PDOP: some(9.2), HDOP: some(7.2), VDOP: some(5.7),
 		},
 	},
+	// Scenario: extra fields after the system ID are ignored, even integers that could be DOPs
+	"Extra Fields After SystemID": {
+		input: withChecks("GNGSA,A,3,01,02,,,,,,,,,,,2,1,1,1,9"),
+		expected: GSA{
+			Talker: "GN", SelectionMode: AutomaticSelectionMode, FixMode: Fix3DMode,
+			PRNs: []int{1, 2},
+			PDOP: some(2), HDOP: some(1), VDOP: some(1), SystemID: someInt(1),
+		},
+	},
+	// Scenario: 29 elements is not the 24-slot form: the standard layout, with extras ignored
+	"29 Elements": {
+		input: withChecks("GPGSA,A,3,01,02,,,,,,,,,,,1.5,0.9,1.2,,,,,,,,,,"),
+		expected: GSA{
+			Talker: "GP", SelectionMode: AutomaticSelectionMode, FixMode: Fix3DMode,
+			PRNs: []int{1, 2},
+			PDOP: some(1.5), HDOP: some(0.9), VDOP: some(1.2),
+		},
+	},
 	// Scenario: the 24-slot form with more than 12 satellites
 	"24 PRN Slots, 15 Satellites": {
 		input: withChecks("GPGSA,A,3,01,02,03,04,05,06,07,08,09,10,11,12,13,14,15,,,,,,,,,,1.0,2.0,3.0"),
@@ -201,8 +219,6 @@ var badTestData = map[string]badVec{
 		errMsg: "must be at least 0 but was \"-1.2\""},
 	"Bad Decimal Element 18": {input: withChecks(baseBody + ",1.2.3"), segment: 18,
 		errMsg: "must be a decimal number but was \"1.2.3\""},
-	"Extra Field After SystemID": {input: withChecks(baseBody + ",1,extra"), segment: 15,
-		errMsg: "must be an integer but was \"1.8\""},
 	"Bad PRN in Long Form": {
 		input:   withChecks("GPGSA,A,3,23,13,x,25,,,,,,,,,,,,,,,,,,,,,09.2,07.2,05.7"),
 		segment: 5, errMsg: "must be an integer but was \"x\""},

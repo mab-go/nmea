@@ -43,15 +43,14 @@ func explainGGA(fields []string, d diff) string {
 	return ""
 }
 
-// longGSAFields are the GSA fields that go-nmea misreads when a sentence has more than 12 PRN
-// slots (KD4).
+// longGSAFields are the GSA fields that go-nmea misreads when a sentence has 24 PRN slots (KD4).
 var longGSAFields = map[string]bool{"PRNs": true, "PDOP": true, "HDOP": true, "VDOP": true}
 
 // explainGSA implements explain for GSA sentences.
 func explainGSA(fields []string, d diff) string {
-	// KD4: go-nmea reads only the first 12 PRN slots of a GSA sentence with more than 12, and its
-	// DOPs from the slots that follow.
-	if len(fields) > 19 && longGSAFields[d.field] {
+	// KD4: go-nmea reads only the first 12 PRN slots of a GSA sentence with 24, and its DOPs from
+	// the slots that follow.
+	if len(fields) == 30 && longGSAFields[d.field] {
 		return "KD4"
 	}
 

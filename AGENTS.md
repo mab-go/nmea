@@ -145,12 +145,12 @@ func Parse(s string) (*<TYPE>, error) {
         Latitude: p.Latitude(3, 4),
         Speed:    p.OptionalFloat(7, 0, math.Inf(1)),
         Altitude: p.Measure(9, 10, "M", math.Inf(-1), math.Inf(1)), // value + fixed unit letter
-        Status:   segment.Enum(&p, 2, "a DataStatus", sentence.DataStatusString),
+        Status:   segment.Enum[sentence.DataStatus](&p, 2, "a DataStatus"),
         // ...
     }
 
     if p.SegmentCount() > 12 { // a trailing field added in a later NMEA version
-        result.Mode = segment.Enum(&p, 12, "a Mode", sentence.ModeString)
+        result.Mode = segment.Enum[sentence.Mode](&p, 12, "a Mode")
     }
 
     if err := p.Err(); err != nil {
@@ -258,7 +258,8 @@ checksum by hand — `Some`, `Classify`, `AssertCoordinate`, `CheckRange`/`Check
    `math.Inf` or `math.MinInt`/`math.MaxInt` for an open bound). If real receivers legitimately
    exceed a rule, widen it and document that on the field; never accept syntactic garbage.
 8. Trailing fields added in later NMEA versions are read only when `SegmentCount()` shows they are
-   present; extra trailing segments are ignored.
+   present; extra trailing segments are ignored (except in GSV, where they are ambiguous, and in
+   the 30-element GSA form with 24 PRN slots).
 
 ---
 

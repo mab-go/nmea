@@ -195,9 +195,11 @@ func TestExplain_narrow(t *testing.T) {
 		sentenceType, input string
 		d                   diff
 	}{
-		"VTG has no rules":           {"VTG", "$GPVTG,,T,,M,,N,,K*4E", diff{field: "(parse)", mine: "ok", theirs: "error"}},
-		"GGA error of another kind":  {"GGA", "$GPGGA,1,,,,,2,,,,,,,*00", diff{field: "(parse)", mine: "ok", theirs: "error: x"}},
-		"GSA DOP with 18 segments":   {"GSA", "$GPGSA,A,3,,,,,,,,,,,,,1,1,1*00", diff{field: "PDOP", mine: "1", theirs: "0"}},
+		"VTG has no rules":          {"VTG", "$GPVTG,,T,,M,,N,,K*4E", diff{field: "(parse)", mine: "ok", theirs: "error"}},
+		"GGA error of another kind": {"GGA", "$GPGGA,1,,,,,2,,,,,,,*00", diff{field: "(parse)", mine: "ok", theirs: "error: x"}},
+		"GSA DOP with 18 segments":  {"GSA", "$GPGSA,A,3,,,,,,,,,,,,,1,1,1*00", diff{field: "PDOP", mine: "1", theirs: "0"}},
+		"GSA DOP with 20 segments": {"GSA", "$GPGSA,A,3,,,,,,,,,,,,,1,1,1,1,9*00",
+			diff{field: "VDOP", mine: "1", theirs: "9"}},
 		"GSA integer element 18":     {"GSA", "$GPGSA,A,3,,,,,,,,,,,,,1,1,1,3*00", diff{field: "(parse)", mine: "ok", theirs: "invalid system ID: 3"}},
 		"GSV other satellites":       {"GSV", "$GPGSV,1,1,01*00", diff{field: "Satellites", mine: `"1/0/0/0"`, theirs: `"2/0/0/0"`}},
 		"GSV unquoted satellites":    {"GSV", "$GPGSV,1,1,01*00", diff{field: "Satellites", mine: "1/0/0/0", theirs: "1/0/0/0 0/1/1/1"}},

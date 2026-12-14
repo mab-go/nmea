@@ -14,9 +14,9 @@ import (
 // GSA represents a GSA (GNSS DOP and Active Satellites) sentence.
 //
 // Elements [0] to [17] are required. Empty fields parse as absent Optional values, and empty enum
-// fields as their zero values. A sentence of more than 19 elements is read as having more than 12
-// PRN slots, as some receivers send (e.g. 24 from the NAVIOR-24 CH-4701): its last three elements
-// are the DOPs, and it has no SystemID.
+// fields as their zero values. A sentence of exactly 30 elements is read as having 24 PRN slots
+// (elements [3] to [26]), as some receivers send (e.g. the NAVIOR-24 CH-4701): its DOPs are
+// elements [27] to [29], and it has no SystemID. Otherwise, fields after element [18] are ignored.
 type GSA struct {
 	// Talker is the talker ID from element [0] in upper case, e.g. "GP" (GPS) or "GN" (GNSS).
 	Talker string
@@ -29,7 +29,7 @@ type GSA struct {
 	FixMode FixMode
 
 	// PRNs holds the IDs (at least 1) of the satellites used in the fix, in order. They come from
-	// the 12 fixed slots of elements [3] to [14] (or the longer form described above), with empty
+	// the 12 fixed slots of elements [3] to [14] (or the 24 slots described above), with empty
 	// slots skipped; PRNs is nil if all are empty. Some receivers use IDs above 127, e.g. for SBAS
 	// or QZSS satellites.
 	PRNs []int
@@ -68,6 +68,9 @@ func (GSA) SentenceType() string {
 // Ensure that GSA implements the NMEASentence interface.
 var _ sentence.NMEASentence = GSA{}
 
+// longFormSegments is the number of segments of a GSA sentence with 24 PRN slots.
+const longFormSegments = 30
+
 // Parse parses a GSA sentence from any talker, with or without the system ID added in NMEA 4.10.
 // A trailing line terminator is ignored. See the sentence package for the errors it returns.
 func Parse(s string) (*GSA, error) {
@@ -85,8 +88,8 @@ func Parse(s string) (*GSA, error) {
 	n := p.SegmentCount()
 
 	last := 14 // the last PRN slot
-	if n > 19 {
-		last = n - 4 // more than 12 PRN slots, followed by the DOPs
+	if n == longFormSegments {
+		last = longFormSegments - 4 // 24 PRN slots, followed by the DOPs
 	}
 
 	for i := 3; i <= last; i++ {
@@ -100,7 +103,7 @@ func Parse(s string) (*GSA, error) {
 	gsa.HDOP = p.OptionalFloat(last+2, 0, inf)
 	gsa.VDOP = p.OptionalFloat(last+3, 0, inf)
 
-	if n == 19 {
+	if n > 18 && n != longFormSegments {
 		if strings.Contains(p.Raw(18), ".") {
 			p.OptionalFloat(18, 0, inf) // SiRF TriG: a decimal, which is checked and dropped
 		} else {
