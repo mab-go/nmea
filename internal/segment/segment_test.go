@@ -578,6 +578,15 @@ func TestEnum(t *testing.T) {
 
 // --- Error handling ----------------------------------------------------------
 
+func TestParser_Fail(t *testing.T) {
+	p := mustParse(t, nil)
+	p.Fail(7, "must be less than segment [6]")
+	assertError(t, p, 7, "sentence segment [7] must be less than segment [6]")
+
+	p.Fail(2, "ignored")
+	assertError(t, p, 7, "") // the first error wins
+}
+
 func TestParser_firstErrorWins(t *testing.T) {
 	p := mustParse(t, nil)
 	Enum(p, 5, "a testEnum", parseTestEnum) // fails at [5]
