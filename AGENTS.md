@@ -8,42 +8,49 @@ This file is the authoritative briefing for any AI agent working on this project
 
 `mab-go/nmea` is a Go library for parsing NMEA 0183 sentences from GPS and navigation data streams. The module path is `github.com/mab-go/nmea` and the project lives at `/home/matt/Projects/mab-go/nmea`.
 
-Each NMEA sentence type is implemented as its own sub-package under `sentence/`. Adding a new sentence type is the primary extension workflow — follow the patterns in `sentence/gpgga/` exactly.
+Each sentence type is implemented as its own sub-package under `sentence/`, named by its sentence
+formatter (`gga`, not `gpgga`) and accepting any talker (`$GPGGA`, `$GNGGA`, …). `nmea.Parse`
+dispatches a sentence of any supported type to its package. Adding a sentence type is the primary
+extension workflow — follow the patterns in `sentence/gga/` exactly.
 
 ---
 
 ## Project Structure
 
 ```
-nmea.go                    — package doc only; no logic
+nmea.go                    — nmea.Parse: dispatches to the sentence packages
+nmea_test.go
+internal/
+  segment/                 — segment.Parser: splits a sentence and reads typed fields (not public)
+    segment.go             — Parse, Address, Optional*/Required*, Measure, Latitude/Longitude, Signed, Enum
+    time.go                — parseNMEATime, parseNMEADate
+    segment_test.go / time_test.go
+  nmeatest/                — test helpers: WithChecksum, Some, Classify, IsTalker, Check*, AssertCoordinate
 sentence/
-  sentence.go              — NMEASentence interface
-  checksum.go              — VerifyChecksum (called by SegmentParser.Parse)
-  checksum_test.go
-  errors.go                — ParsingError type
-  errors_test.go
-  parser.go                — SegmentParser: Parse, As*, Require* methods
-  parser_test.go
-  fixtures_test.go         — inline real-device fixtures for the checksum and parser tests
-  gpgga/                   — GPS fix data (GPGGA)
-    gpgga.go               — GPGGA struct, GetSentenceType(), Parse()
-    parser.go              — SegmentParser embedding sentence.SegmentParser
-    enum.go                — NorthSouth, EastWest, FixQuality types + //go:generate
+  sentence.go              — package doc, NMEASentence interface
+  errors.go                — the error contract: sentinels and ParsingError
+  checksum.go              — VerifyChecksum
+  optional.go              — Optional[T]: a value that may be absent
+  nmeatime.go / nmeadate.go — NMEATime, NMEADate (and NMEADate.Time)
+  enum.go / enum_gen.go    — shared enums: DataStatus, Mode
+  fixtures_test.go         — inline real-device fixtures for the checksum tests
+  *_test.go
+  gga/                     — Global Positioning System Fix Data
+    gga.go                 — GGA struct, TalkerID(), SentenceType(), Parse()
+    enum.go                — FixQuality + //go:generate
     enum_gen.go            — generated; do not edit by hand
-    gpgga_test.go          — inline Go test data (goodTestData, badTestData maps)
-  gpgll/                   — Geographic position (GPGLL)
-    gpgll.go / parser.go / enum.go / enum_gen.go / gpgll_test.go
-  gpgsa/                   — GPS DOP and active satellites (GPGSA)
-    gpgsa.go / parser.go / enum.go / enum_gen.go / gpgsa_test.go
-  gpvtg/                   — Track made good and ground speed (GPVTG)
-    gpvtg.go / parser.go / enum.go / enum_gen.go / gpvtg_test.go
+    gga_test.go            — inline test vectors, error tests, FuzzParse, ExampleParse
+  gll/                     — Geographic Position (uses the shared enums only)
+    gll.go / gll_test.go
+  gsa/                     — GNSS DOP and Active Satellites
+    gsa.go / enum.go / enum_gen.go / gsa_test.go
 tools/
   cover-check.sh           — per-package coverage floor, generated code excluded (make cover:check)
 .agents/
   skills/                  — agent skills (symlinked from .claude/skills)
 .claude/
   skills/                  — symlink → ../.agents/skills/
-Makefile                   — build, test, lint, fmt, generate targets
+Makefile                   — build, test, lint, fmt, generate, fuzz targets
 .golangci.yaml             — golangci-lint v2 config
 CLAUDE.md                  — symlink → AGENTS.md
 ```
@@ -52,45 +59,70 @@ CLAUDE.md                  — symlink → AGENTS.md
 
 ## Adding a New Sentence Type
 
-Create `sentence/<TYPE>/` (lowercase, e.g. `gprmc`) with these five files:
+Create `sentence/<type>/` (lower case, e.g. `rmc`) with `<type>.go` and `<type>_test.go`, plus
+`enum.go`/`enum_gen.go` if the sentence has enums of its own. Then register it in `nmea.go`
+(`parsers` map and the `Parse` doc comment) and in `nmea_test.go` (`direct` and
+`dispatchTestData`), and update the Project Structure tree and the README.
 
-### `<TYPE>.go`
+### `<type>.go`
 
 ```go
-package <TYPE>
+// Package <type> parses <TYPE> (<Full Name>) sentences, which report …, from any talker (e.g.
+// "$GP<TYPE>" or "$GN<TYPE>").
+package <type> // import "github.com/mab-go/nmea/sentence/<type>"
 
-import "github.com/mab-go/nmea/sentence"
+import (
+    "math"
 
+    "github.com/mab-go/nmea/internal/segment"
+    "github.com/mab-go/nmea/sentence"
+)
+
+// <TYPE> represents a <TYPE> (<Full Name>) sentence.
+//
+// <Which elements are required, what a no-fix sentence looks like, which fields are ignored.>
 type <TYPE> struct {
-    // Each field comment must note the sentence element index, e.g.:
-    // FixTime is ... It is element [1] of a <TYPE> sentence.
-    FieldName FieldType
+    // Talker is the talker ID from element [0] in upper case, e.g. "GP" (GPS) or "GN" (GNSS).
+    Talker string
+
+    // Each field comment gives its element index, unit, range, what absence means, and (for
+    // trailing fields) the NMEA version that added it, e.g.:
+    // Speed is the speed over ground in knots (at least 0). It is element [7].
+    Speed sentence.Optional[float64]
     // ...
 }
 
-func (s <TYPE>) GetSentenceType() string { return "<TYPE>" }
+// TalkerID returns x.Talker, the talker ID of the sentence (e.g. "GP").
+func (x <TYPE>) TalkerID() string { return x.Talker }
 
-// Ensure <TYPE> implements NMEASentence
+// SentenceType returns "<TYPE>".
+func (<TYPE>) SentenceType() string { return "<TYPE>" }
+
+// Ensure that <TYPE> implements the NMEASentence interface.
 var _ sentence.NMEASentence = <TYPE>{}
 
+// Parse parses a <TYPE> sentence from any talker. A trailing line terminator is ignored. See the
+// sentence package for the errors it returns.
 func Parse(s string) (*<TYPE>, error) {
-    segments := &SegmentParser{}
-    if err := segments.Parse(s); err != nil {
+    var p segment.Parser
+    if err := p.Parse(s); err != nil {
         return nil, err
     }
 
-    segments.RequireType("<TYPE>")
     result := &<TYPE>{
-        FieldName: segments.AsFieldType(1),
-        UnitField: segments.RequireStringOrEmpty(2, "M"), // fixed unit, empty when value absent
+        Talker:   p.Address("<TYPE>"),
+        Latitude: p.Latitude(3, 4),
+        Speed:    p.OptionalFloat(7, 0, math.Inf(1)),
+        Altitude: p.Measure(9, 10, "M", math.Inf(-1), math.Inf(1)), // value + fixed unit letter
+        Status:   segment.Enum(&p, 2, "a DataStatus", sentence.DataStatusString),
         // ...
     }
 
-    if segments.SegmentCount() > 9 { // optional trailing field added in a later NMEA version
-        result.NewerField = segments.AsFieldType(9)
+    if p.SegmentCount() > 12 { // a trailing field added in a later NMEA version
+        result.Mode = segment.Enum(&p, 12, "a Mode", sentence.ModeString)
     }
 
-    if err := segments.Err(); err != nil {
+    if err := p.Err(); err != nil {
         return nil, err
     }
 
@@ -98,16 +130,25 @@ func Parse(s string) (*<TYPE>, error) {
 }
 ```
 
-### `enum.go`
+There is no `parser.go`: enums are read with the generic `segment.Enum` directly.
+
+### `enum.go` (only for enums specific to this sentence)
+
+Use the shared `sentence.DataStatus` and `sentence.Mode` wherever the sentence has a status (A/V)
+or mode indicator field; do not copy them into the package.
 
 ```go
-package <TYPE>
+package <type>
 
+// MyEnum indicates … (element [n] of a <TYPE> sentence). The zero value means the field was empty.
 type MyEnum int
 
 const (
+    // ValueA represents …
     ValueA MyEnum = iota + 1 // A
-    ValueB                    // B
+
+    // ValueB represents …
+    ValueB // B
 )
 
 //go:generate go run github.com/dmarkham/enumer@v1.7.2 -type=MyEnum -text -linecomment -transform=first-upper -output=enum_gen.go
@@ -115,86 +156,94 @@ const (
 
 Run `make generate` after creating or modifying `enum.go` to regenerate `enum_gen.go`. Commit `enum_gen.go`.
 
-### `parser.go`
+### `<type>_test.go`
 
-Embed `sentence.SegmentParser` and add one method per enum field. Each method delegates to the
-generic `sentence.AsEnum`; do **not** add an `err` field or override `Err()` — all errors must be
-recorded in the embedded parser so that the first error wins.
+All test data is inline Go; the module has no dependencies, test-only or otherwise. Follow
+`gga/gga_test.go`, and use `internal/nmeatest` (`WithChecksum` to build sentences — never compute a
+checksum by hand — `Some`, `Classify`, `AssertCoordinate`, `CheckRange`/`CheckTime`/`CheckDate`):
 
-```go
-package <TYPE>
-
-import "github.com/mab-go/nmea/sentence"
-
-type SegmentParser struct {
-    sentence.SegmentParser
-}
-
-func (p *SegmentParser) AsMyEnum(i int8) MyEnum {
-    return sentence.AsEnum(&p.SegmentParser, i, "a MyEnum", MyEnumString)
-}
-```
-
-### `<TYPE>_test.go`
-
-Use inline Go test data (maps, not YAML) — see `gpgga/gpgga_test.go` for the exact pattern:
-
-- `goodTestData` — map of title → `testVec{input, expected, ""}` covering real device samples,
-  including the no-fix form receivers emit before acquiring a fix (empty fields) and any older or
-  newer NMEA-version variants (missing or extra trailing fields)
-- `badTestData` — map of title → `testVec{input, zero-value, errMsg}` with one bad field per case
-- `TestParse_goodData`, `TestParse_badSegments`, `TestParse_invalidChecksum`, `TestGetSentenceType`
-- `TestParse_errorKinds` (`errors.Is` against each `sentence.Err*` sentinel),
-  `TestParse_badSegmentsAreParsingErrors`, and `TestParse_lineTerminators`
-- `ExampleParse` with `// Output:` comment
-
-All test data is inline Go; the module has no dependencies, test-only or otherwise.
+- `goodTestData` — title → `testVec{input, expected}`. Covers: ≥3 real-device sentences from ≥2
+  receivers, each with a `// Source:` provenance comment; ≥2 talkers; the no-fix form (empty
+  fields); every NMEA-version variant (missing and extra trailing fields); literal zeros (present,
+  not absent); every range bound; a lower-case checksum. Compare coordinates with
+  `nmeatest.AssertCoordinate`.
+- `badTestData` — title → `badVec{input, segment, errMsg}`: a syntax error for every field, every
+  range bound, coordinate value/hemisphere pairing, wrong unit letters, too few segments. Build them
+  from a valid `baseBody` with a `withField(i, v)` helper.
+- `TestParse_goodData`; `TestParse_badData` (asserts the exact message, the `Segment`, and the
+  `nmeatest.Classify` category); `TestParse_errorKinds` (malformed, checksum, wrong type);
+  `TestParse_lineTerminators`; `TestParse_firstErrorWins`; `Test<TYPE>_NMEASentence`.
+- `FuzzParse`, seeded with every vector: on error the result is nil and `nmeatest.Classify`
+  accepts the error; on success every documented invariant holds (`checkInvariants`) and a second
+  parse gives an equal result.
+- `ExampleParse` with an `// Output:` comment.
 
 ---
 
-## SegmentParser Error Pattern
+## Field Types
 
-`sentence.SegmentParser` records the **first** error; every later `As*`/`Require*`/`AsEnum` call
-returns the zero value and leaves it unchanged. `Parse` resets all state, and a framing or checksum
-failure is both returned and recorded. Accessors never panic, including on negative or too-large
-indexes. Always call `segments.Err()` at the end of `Parse()` before returning the struct.
+1. Numbers, times and dates that a receiver may leave empty are `sentence.Optional[T]`: an empty
+   segment gives `Valid == false`; a literal `0` gives `Valid == true, V == 0`.
+2. Values the standard never leaves empty are plain types (`RequiredInt`); empty is an error.
+3. Enums use `iota + 1`; their zero value means the field was empty.
+4. Unit and indicator letters (`M`, `T`, `N`, `K`, …) are validated as the expected letter or
+   empty (`Measure`) and are not exposed.
+5. Only `int` and `float64`; no sized integer types.
+6. Coordinates are `Optional[float64]` in signed decimal degrees (south and west negative), read
+   with `Latitude`/`Longitude`: value and hemisphere both empty means absent, exactly one empty is
+   an error; minutes must be below 60; latitude is at most 90° and longitude at most 180°.
+   Other signed angles (e.g. magnetic variation) use `Signed`.
+7. Every value with a natural range is range-checked (`OptionalFloat(i, lo, hi)` etc.; use
+   `math.Inf` or `math.MinInt`/`math.MaxInt` for an open bound). If real receivers legitimately
+   exceed a rule, widen it and document that on the field; never accept syntactic garbage.
+8. Trailing fields added in later NMEA versions are read only when `SegmentCount()` shows they are
+   present; extra trailing segments are ignored.
 
-Error kinds (callers rely on these, so keep them stable):
+---
 
-| Condition | Error |
-|---|---|
-| Not framed as `$…*hh` (no `$`, no checksum, non-hex checksum) | wraps `sentence.ErrMalformedSentence` |
-| Checksum mismatch | wraps `sentence.ErrChecksumMismatch` |
-| Segment [0] is the wrong sentence type (`RequireType`) | `*sentence.ParsingError` wrapping `sentence.ErrUnexpectedType` |
-| Any other bad or missing segment | `*sentence.ParsingError`; `Err` holds the cause when useful (e.g. `strconv.ErrRange`, NMEATime range errors) |
+## Error Contract
+
+Every error a `Parse` function returns falls into exactly one category (`nmeatest.Classify`
+checks this). Callers rely on these, so keep them stable:
+
+| Category | Condition | Error |
+|---|---|---|
+| malformed | Not framed as `$…*hh`, bad bytes, junk after the checksum | wraps `sentence.ErrMalformedSentence` |
+| checksum | Checksum mismatch | wraps `sentence.ErrChecksumMismatch` |
+| unsupported | (`nmea.Parse` only) a valid sentence of a type this module does not parse, or a proprietary `$P…` sentence | wraps `sentence.ErrUnsupportedType` |
+| wrong type | Segment [0] is not `??<TYPE>` (`Address`) | `*sentence.ParsingError` for segment 0 wrapping `sentence.ErrUnexpectedType` |
+| field | Any other bad or missing segment | `*sentence.ParsingError`; `Err` holds the cause when useful (e.g. `strconv.ErrRange`, time range errors) |
+
+`segment.Parser` records the **first** error; every later accessor returns the zero (absent) value
+and leaves it unchanged. `Parse` resets all state, and a framing or checksum failure is both
+returned and recorded. Accessors never panic, including on negative or too-large indexes. Always
+return `p.Err()` at the end of `Parse()` instead of the struct when it is non-nil.
 
 Input rules:
 
 - A trailing `\r\n` / `\n` is ignored; anything else after the checksum is malformed.
 - The body must be printable ASCII without a reserved `$` or `!` (a sign of two sentences run
   together); anything else is malformed.
-- Deliberately lenient: the 82-character limit is not enforced, and sentence types, enum values
-  and units match case-insensitively.
-- Empty segments mean "not available" and yield zero values without error (enums: the zero value,
-  which no named constant uses; units via `RequireStringOrEmpty`: `""`). Use `RequireString` only
-  for segments that may never be empty.
+- Deliberately lenient: the 82-character limit is not enforced, and addresses, enum values and
+  units match case-insensitively.
 - Numeric segments must be plain decimals: `NaN`, `Inf`, exponents and hex are rejected.
-- Too few segments is an error; extra trailing segments are ignored. Fields added in later NMEA
-  versions are read conditionally via `SegmentCount()`.
+- Too few segments is an error.
 
 ## Enum Pattern
 
 - All enums are `int`-based and use `iota + 1` — zero is never a valid enum value; it means the
   field was empty (not present).
-- Line comments on each constant (e.g., `// N`) are the string representations used by `enumer`.
+- Line comments on each constant (e.g., `// A`) are the string representations used by `enumer`.
 - Generated file is always named `enum_gen.go` and is committed, not gitignored.
 - `enumer` flags: `-text -linecomment -transform=first-upper`; list all types in a single `-type=A,B,C` flag.
+- Enums shared by several sentences (`DataStatus`, `Mode`) live in the `sentence` package.
 
 ---
 
 ## Verification
 
-Treat any change as incomplete until **`make test lint cover:check`** passes. Run `make generate` whenever `enum.go` is created or modified.
+Treat any change as incomplete until **`make test lint cover:check`** passes. Run `make generate`
+whenever `enum.go` is created or modified, and `make fuzz` after changing parsing code.
 
 The module declares `go 1.22` and CI tests on Go 1.22.x and the latest release: do not use
 language or library features newer than Go 1.22 (e.g. range-over-func iterators, `iter`,
@@ -219,11 +268,12 @@ After any structural change, update the corresponding documentation:
 
 | Change made | What to review/update |
 |---|---|
-| New sentence sub-package added | Project Structure tree in this file |
-| New field added to a sentence struct | Field comments (include element index) |
+| New sentence sub-package added | Project Structure tree in this file; `nmea.go`; README tables |
+| New field added to a sentence struct | Field comments (element index, unit, range, absence, NMEA version) |
 | New enum type added or renamed | enum.go line comments, re-run `make generate` |
-| New `As*` method added to `sentence.SegmentParser` | parser.go doc comment |
+| New accessor added to `segment.Parser` | Its doc comment; the template above if it is a new pattern |
 | Interface `NMEASentence` changed | All sentence structs (each has a compile-time check) |
+| Error contract changed | `sentence/errors.go`, `nmeatest.Classify`, the table above, README |
 | New convention established | Conventions sections in this file |
 
 Only update docs when something has genuinely changed — no cosmetic edits.
