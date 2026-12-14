@@ -11,8 +11,8 @@ For NMEA sentences other than the six below, use
 - `nmea.Parse` parses a sentence of any supported type and returns its typed value
   (`*gga.GGA`, `*rmc.RMC`, …); a valid sentence of another type returns an error wrapping the new
   `sentence.ErrUnsupportedType`.
-- Sentence packages `sentence/gsv` (satellites in view), `sentence/rmc` (recommended minimum data)
-  and `sentence/vtg` (course and speed), alongside GGA, GLL and GSA.
+- Sentence packages `sentence/gsv` (satellites in view) and `sentence/rmc` (recommended minimum
+  data), alongside GGA, GLL, GSA and VTG.
 - Every sentence package accepts any talker ID (`$GPGGA`, `$GNGGA`, `$GLGSV`, …) and records it in
   a `Talker` field.
 - `sentence.Optional[T]` for fields a receiver may leave empty, so an absent value is distinct from
@@ -39,9 +39,10 @@ For NMEA sentences other than the six below, use
 
 ### Changed (breaking)
 
-- Packages are named by sentence formatter: `sentence/gpgga`, `sentence/gpgll` and
-  `sentence/gpgsa` are now `sentence/gga`, `sentence/gll` and `sentence/gsa`, and their types `GGA`,
-  `GLL` and `GSA`.
+- Packages are named by sentence formatter: `sentence/gpgga`, `sentence/gpgll`, `sentence/gpgsa`
+  and `sentence/gpvtg` are now `sentence/gga`, `sentence/gll`, `sentence/gsa` and `sentence/vtg`,
+  and their types `GGA`, `GLL`, `GSA` and `VTG`. VTG's `TrueTrack` and `MagTrack` are renamed
+  `TrueCourse` and `MagneticCourse`.
 - `NMEASentence.GetSentenceType()` is replaced by `TalkerID()` and `SentenceType()`.
 - Latitude and longitude are signed decimal degrees in a `sentence.Optional[float64]` (south and
   west negative), not raw `ddmm.mmmm` values with separate `NorthSouth` and `EastWest` enums, which
@@ -53,7 +54,10 @@ For NMEA sentences other than the six below, use
   GSA gains `SystemID`. GGA's `FixTime` and DGPS fields, and GLL's `FixTime`, are `Optional` (check
   `Valid` before use).
 - `DataStatus` and `Mode`, with their constants, moved from `sentence/gpgll` to the `sentence`
-  package (`sentence.DataStatus`, `sentence.Mode`), where GLL, RMC and VTG share them.
+  package (`sentence.DataStatus`, `sentence.Mode`), where GLL, RMC and VTG share them. VTG's own
+  `gpvtg.Mode` is replaced by `sentence.Mode`, whose constants are named `<Value>Mode`:
+  `gpvtg.Autonomous` is `sentence.AutonomousMode`, `NotValid` is `InvalidMode`, `Simulator` is
+  `SimulatorMode`, and so on.
 - `ParsingError.Segment` is an `int`, `ParsingError` is returned as a pointer (`*ParsingError`) and
   wraps its cause. Its `Error` method has a pointer receiver, so only `*ParsingError` (not a
   `ParsingError` value) implements `error`.
