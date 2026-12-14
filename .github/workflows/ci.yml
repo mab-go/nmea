@@ -48,6 +48,11 @@ jobs:
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.16.0
+      - name: golangci-lint (tools/crosscheck)
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
+          working-directory: tools/crosscheck
 
   checks:
     name: checks
@@ -70,6 +75,24 @@ jobs:
           test -z "$(git status --porcelain)"
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  crosscheck:
+    name: crosscheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: Compare with go-nmea over the corpus
+        run: make crosscheck
+      - name: tools/crosscheck go.mod is tidy
+        run: |
+          cd tools/crosscheck
+          go mod tidy
+          git status --porcelain
+          test -z "$(git status --porcelain)"
 
   cyclomatic-complexity:
     name: cyclomatic-complexity

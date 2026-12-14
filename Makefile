@@ -25,7 +25,7 @@ OPEN ?= $(shell command -v xdg-open 2>/dev/null || echo "open")
 .PHONY: help \
         setup \
         generate \
-        test test\:cover cover\:check fuzz \
+        test test\:cover cover\:check fuzz crosscheck \
         lint lint\:fix fmt vet cyclo vuln \
         mod\:tidy mod\:verify \
         clean clean\:cache clean\:all \
@@ -99,13 +99,17 @@ fuzz: ## Run every fuzz target for FUZZTIME each (default 30s)
 		done; \
 	done
 
+crosscheck: ## Compare results with github.com/adrianmo/go-nmea over testdata/corpus
+	cd tools/crosscheck && go vet ./... && go test ./... && go run .
+
 #------------------------------------------------------------------------------
 # Lint and Format
 #------------------------------------------------------------------------------
 
-lint: ## Run golangci-lint
+lint: ## Run golangci-lint (including the tools/crosscheck module)
 	@test -x $(GOLANGCI) || (echo "Run 'make setup' to install golangci-lint" && exit 1)
 	$(GOLANGCI) run ./...
+	cd tools/crosscheck && ../../$(GOLANGCI) run ./...
 
 lint\:fix: ## Run golangci-lint with --fix
 	@test -x $(GOLANGCI) || (echo "Run 'make setup' to install golangci-lint" && exit 1)

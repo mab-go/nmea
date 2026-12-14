@@ -1,0 +1,62 @@
+# Corpus lines that are expected to fail, one per line: "file:line category reason".
+# category is one of: malformed, checksum, unsupported, wrong type, field.
+
+# GPS-320FW cold boot: the receiver dropped bytes mid-sentence (its log is named for an overflow).
+gpsd/gp-320fw-2019-04-07-coldboot.log:27 checksum RMC truncated mid-sentence: "N,4,02.3" splices the latitude into later fields
+gpsd/gp-320fw-2019-04-07-coldboot.log:28 checksum two GSV sentences run together after a dropped segment
+gpsd/gp-320fw-2019-04-07-coldboot.log:36 malformed cut short before its checksum
+gpsd/gp-320fw-2019-04-07-coldboot.log:37 malformed cut short before its checksum
+gpsd/gp-320fw-2019-04-07-coldboot.log:39 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:40 malformed run together with the next sentence (or its tail) after the checksum
+gpsd/gp-320fw-2019-04-07-coldboot.log:41 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:42 malformed run together with the next sentence (or its tail) after the checksum
+gpsd/gp-320fw-2019-04-07-coldboot.log:43 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:44 malformed run together with the next sentence (or its tail) after the checksum
+gpsd/gp-320fw-2019-04-07-coldboot.log:46 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:47 malformed run together with the next sentence (or its tail) after the checksum
+gpsd/gp-320fw-2019-04-07-coldboot.log:48 malformed run together with the next sentence (or its tail) after the checksum
+gpsd/gp-320fw-2019-04-07-coldboot.log:49 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:50 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:51 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:52 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:54 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:55 malformed run together with the next sentence (or its tail) after the checksum
+gpsd/gp-320fw-2019-04-07-coldboot.log:56 malformed cut short before its checksum
+gpsd/gp-320fw-2019-04-07-coldboot.log:58 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:61 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:64 malformed cut short and run into the next sentence
+gpsd/gp-320fw-2019-04-07-coldboot.log:65 malformed cut short before its checksum
+gpsd/gp-320fw-2019-04-07-coldboot.log:67 malformed cut short and run into the next sentence
+gpsd/gp-320fw-2019-04-07-coldboot.log:68 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:69 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:70 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:71 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:73 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:75 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:76 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:78 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:79 malformed cut short and run into the next sentence
+gpsd/gp-320fw-2019-04-07-coldboot.log:80 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:81 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:82 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:83 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:84 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:85 malformed cut short before its checksum
+gpsd/gp-320fw-2019-04-07-coldboot.log:89 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:91 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:93 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:94 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:95 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+gpsd/gp-320fw-2019-04-07-coldboot.log:96 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
+
+# Rayming TN-200 (SiRF-II): an out-of-range placeholder position while it has no fix. The library
+# keeps rejecting it rather than widen the latitude/longitude ranges for every receiver.
+gpsd/tn200-all.log:13 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
+gpsd/tn200-all.log:19 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
+gpsd/tn200-all.log:25 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
+gpsd/tn200-all.log:31 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
+gpsd/tn200-all.log:37 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
+gpsd/tn200-all.log:43 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
+gpsd/tn200-all.log:52 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
+gpsd/tn200-all.log:61 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
+gpsd/tn200-all.log:70 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
