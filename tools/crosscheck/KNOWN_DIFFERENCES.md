@@ -46,10 +46,10 @@ mab-go/nmea reads an RMC magnetic variation above 180 degrees as absent: no vari
 and some receivers send such a value to mean "not available". go-nmea returns the value. In the
 corpus, the Caterpillar MS352 sends `999.9000,E` in every RMC sentence.
 
-### KD4: GSA with more than 12 PRN slots
+### KD4: GSA with 24 PRN slots
 
-mab-go/nmea reads a GSA sentence of more than 19 elements as having more than 12 PRN slots,
-followed by the three DOPs (and no system ID). go-nmea reads 12 slots and then takes the DOPs from
+mab-go/nmea reads a GSA sentence of exactly 30 elements as having 24 PRN slots, followed by the
+three DOPs (and no system ID). go-nmea reads 12 slots and then takes the DOPs from
 elements [15] to [17], which are further slots: it reports DOPs of 0 (empty slots) or satellite
 IDs, and drops the PRNs after the 12th. In the corpus, the NAVIOR-24 CH-4701 sends 24 slots in
 every GSA sentence (gpsd documents this receiver).
