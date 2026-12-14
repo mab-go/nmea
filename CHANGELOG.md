@@ -50,9 +50,13 @@ For NMEA sentences other than the six below, use
   the standard never leaves them empty) instead of `float32`, `int8`, `int16` and the like, and empty
   fields are absent rather than zero. Unit fields such as `AltitudeUOM` are validated and removed.
 - GSA's `PRNs` is a `[]int` of the satellites used, not a `[12]int8` with zero for empty slots;
-  GSA gains `SystemID`. GGA's DGPS fields and GLL's `FixTime` are optional.
+  GSA gains `SystemID`. GGA's `FixTime` and DGPS fields, and GLL's `FixTime`, are `Optional` (check
+  `Valid` before use).
+- `DataStatus` and `Mode`, with their constants, moved from `sentence/gpgll` to the `sentence`
+  package (`sentence.DataStatus`, `sentence.Mode`), where GLL, RMC and VTG share them.
 - `ParsingError.Segment` is an `int`, `ParsingError` is returned as a pointer (`*ParsingError`) and
-  wraps its cause.
+  wraps its cause. Its `Error` method has a pointer receiver, so only `*ParsingError` (not a
+  `ParsingError` value) implements `error`.
 - Sentences are validated strictly: anything after the checksum other than line terminator
   characters, a missing address field, non-printable or reserved characters, `NaN`/`Inf`/exponents
   in numbers, coordinates without enough digits of degrees (e.g. decimal degrees), times of fewer
