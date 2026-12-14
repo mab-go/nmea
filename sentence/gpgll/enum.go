@@ -69,4 +69,4 @@ const (
 	PreciseMode // P
 )
 
-//go:generate go run github.com/dmarkham/enumer@v1.6.3 -type=NorthSouth,EastWest,DataStatus,Mode -text -linecomment -transform=first-upper -output=enum_gen.go
+//go:generate go run github.com/dmarkham/enumer@v1.7.2 -type=NorthSouth,EastWest,DataStatus,Mode -text -linecomment -transform=first-upper -output=enum_gen.go

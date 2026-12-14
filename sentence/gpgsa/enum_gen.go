@@ -32,9 +32,12 @@ func _SelectionModeNoOp() {
 var _SelectionModeValues = []SelectionMode{AutomaticSelectionMode, ManualSelectionMode}
 
 var _SelectionModeNameToValueMap = map[string]SelectionMode{
-	_SelectionModeName[0:1]:      AutomaticSelectionMode,
+	_SelectionModeName[0:1]: AutomaticSelectionMode,
+	_SelectionModeName[1:2]: ManualSelectionMode,
+}
+
+var _SelectionModeLowerNameToValueMap = map[string]SelectionMode{
 	_SelectionModeLowerName[0:1]: AutomaticSelectionMode,
-	_SelectionModeName[1:2]:      ManualSelectionMode,
 	_SelectionModeLowerName[1:2]: ManualSelectionMode,
 }
 
@@ -50,7 +53,7 @@ func SelectionModeString(s string) (SelectionMode, error) {
 		return val, nil
 	}
 
-	if val, ok := _SelectionModeNameToValueMap[strings.ToLower(s)]; ok {
+	if val, ok := _SelectionModeLowerNameToValueMap[strings.ToLower(s)]; ok {
 		return val, nil
 	}
 	return 0, fmt.Errorf("%s does not belong to SelectionMode values", s)
@@ -116,11 +119,14 @@ func _FixModeNoOp() {
 var _FixModeValues = []FixMode{NoFix, Fix2D, Fix3D}
 
 var _FixModeNameToValueMap = map[string]FixMode{
-	_FixModeName[0:1]:      NoFix,
+	_FixModeName[0:1]: NoFix,
+	_FixModeName[1:2]: Fix2D,
+	_FixModeName[2:3]: Fix3D,
+}
+
+var _FixModeLowerNameToValueMap = map[string]FixMode{
 	_FixModeLowerName[0:1]: NoFix,
-	_FixModeName[1:2]:      Fix2D,
 	_FixModeLowerName[1:2]: Fix2D,
-	_FixModeName[2:3]:      Fix3D,
 	_FixModeLowerName[2:3]: Fix3D,
 }
 
@@ -137,7 +143,7 @@ func FixModeString(s string) (FixMode, error) {
 		return val, nil
 	}
 
-	if val, ok := _FixModeNameToValueMap[strings.ToLower(s)]; ok {
+	if val, ok := _FixModeLowerNameToValueMap[strings.ToLower(s)]; ok {
 		return val, nil
 	}
 	return 0, fmt.Errorf("%s does not belong to FixMode values", s)

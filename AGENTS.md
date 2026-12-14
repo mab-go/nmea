@@ -24,13 +24,7 @@ sentence/
   errors_test.go
   parser.go                — SegmentParser: Parse, As*, Require* methods
   parser_test.go
-  testhelp/
-    testhelp.go            — ReadTestData, EnsureFloat32/64, OptInt8/16, etc.
-                             (used only by sentence package tests, not sub-packages)
-  _testdata/               — YAML fixtures for sentence package tests only
-    good-data.yaml
-    bad-invalid-checksums.yaml
-    bad-malformed.yaml
+  fixtures_test.go         — inline real-device fixtures for the checksum and parser tests
   gpgga/                   — GPS fix data (GPGGA)
     gpgga.go               — GPGGA struct, GetSentenceType(), Parse()
     parser.go              — SegmentParser embedding sentence.SegmentParser
@@ -44,7 +38,7 @@ sentence/
   gpvtg/                   — Track made good and ground speed (GPVTG)
     gpvtg.go / parser.go / enum.go / enum_gen.go / gpvtg_test.go
 tools/
-  test-cover.sh            — coverage script wrapper
+  cover-check.sh           — per-package coverage floor, generated code excluded (make cover:check)
 .agents/
   skills/                  — agent skills (symlinked from .claude/skills)
 .claude/
@@ -116,7 +110,7 @@ const (
     ValueB                    // B
 )
 
-//go:generate go run github.com/dmarkham/enumer@v1.6.3 -type=MyEnum -text -linecomment -transform=first-upper -output=enum_gen.go
+//go:generate go run github.com/dmarkham/enumer@v1.7.2 -type=MyEnum -text -linecomment -transform=first-upper -output=enum_gen.go
 ```
 
 Run `make generate` after creating or modifying `enum.go` to regenerate `enum_gen.go`. Commit `enum_gen.go`.
@@ -154,7 +148,7 @@ Use inline Go test data (maps, not YAML) — see `gpgga/gpgga_test.go` for the e
   `TestParse_badSegmentsAreParsingErrors`, and `TestParse_lineTerminators`
 - `ExampleParse` with `// Output:` comment
 
-The `testhelp` package is **not** used by sentence sub-package tests — it is only used by the `sentence` package's own tests.
+All test data is inline Go; the module has no dependencies, test-only or otherwise.
 
 ---
 
@@ -200,15 +194,22 @@ Input rules:
 
 ## Verification
 
-Treat any change as incomplete until **`make test lint`** passes. Run `make generate` whenever `enum.go` is created or modified.
+Treat any change as incomplete until **`make test lint cover:check`** passes. Run `make generate` whenever `enum.go` is created or modified.
+
+The module declares `go 1.22` and CI tests on Go 1.22.x and the latest release: do not use
+language or library features newer than Go 1.22 (e.g. range-over-func iterators, `iter`,
+`t.Context()`). Developer tools (`make setup`, `make generate`) may require a newer Go.
 
 | Command | Purpose |
 |---|---|
 | `make test` | `go test -race ./...` |
-| `make lint` | golangci-lint (run `make setup` first if not installed) |
-| `make generate` | regenerate `enum_gen.go` files |
+| `make lint` | golangci-lint, including doc comments on every exported identifier (run `make setup` first) |
+| `make cover:check` | fail if any package is below 95% statement coverage, generated code excluded |
+| `make fuzz` | run every fuzz target for `FUZZTIME` (default 30s) each |
+| `make vuln` | govulncheck |
+| `make generate` | regenerate `enum_gen.go` files (enumer needs Go 1.25+ to run) |
 | `make fmt` | goimports formatting |
-| `make setup` | install golangci-lint, goimports, gocyclo into `./bin` |
+| `make setup` | install golangci-lint, goimports, gocyclo, govulncheck into `./bin` |
 
 ---
 

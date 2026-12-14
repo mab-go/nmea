@@ -32,9 +32,12 @@ func _NorthSouthNoOp() {
 var _NorthSouthValues = []NorthSouth{North, South}
 
 var _NorthSouthNameToValueMap = map[string]NorthSouth{
-	_NorthSouthName[0:1]:      North,
+	_NorthSouthName[0:1]: North,
+	_NorthSouthName[1:2]: South,
+}
+
+var _NorthSouthLowerNameToValueMap = map[string]NorthSouth{
 	_NorthSouthLowerName[0:1]: North,
-	_NorthSouthName[1:2]:      South,
 	_NorthSouthLowerName[1:2]: South,
 }
 
@@ -50,7 +53,7 @@ func NorthSouthString(s string) (NorthSouth, error) {
 		return val, nil
 	}
 
-	if val, ok := _NorthSouthNameToValueMap[strings.ToLower(s)]; ok {
+	if val, ok := _NorthSouthLowerNameToValueMap[strings.ToLower(s)]; ok {
 		return val, nil
 	}
 	return 0, fmt.Errorf("%s does not belong to NorthSouth values", s)
@@ -115,9 +118,12 @@ func _EastWestNoOp() {
 var _EastWestValues = []EastWest{East, West}
 
 var _EastWestNameToValueMap = map[string]EastWest{
-	_EastWestName[0:1]:      East,
+	_EastWestName[0:1]: East,
+	_EastWestName[1:2]: West,
+}
+
+var _EastWestLowerNameToValueMap = map[string]EastWest{
 	_EastWestLowerName[0:1]: East,
-	_EastWestName[1:2]:      West,
 	_EastWestLowerName[1:2]: West,
 }
 
@@ -133,7 +139,7 @@ func EastWestString(s string) (EastWest, error) {
 		return val, nil
 	}
 
-	if val, ok := _EastWestNameToValueMap[strings.ToLower(s)]; ok {
+	if val, ok := _EastWestLowerNameToValueMap[strings.ToLower(s)]; ok {
 		return val, nil
 	}
 	return 0, fmt.Errorf("%s does not belong to EastWest values", s)
@@ -198,9 +204,12 @@ func _DataStatusNoOp() {
 var _DataStatusValues = []DataStatus{ValidDataStatus, InvalidDataStatus}
 
 var _DataStatusNameToValueMap = map[string]DataStatus{
-	_DataStatusName[0:1]:      ValidDataStatus,
+	_DataStatusName[0:1]: ValidDataStatus,
+	_DataStatusName[1:2]: InvalidDataStatus,
+}
+
+var _DataStatusLowerNameToValueMap = map[string]DataStatus{
 	_DataStatusLowerName[0:1]: ValidDataStatus,
-	_DataStatusName[1:2]:      InvalidDataStatus,
 	_DataStatusLowerName[1:2]: InvalidDataStatus,
 }
 
@@ -216,7 +225,7 @@ func DataStatusString(s string) (DataStatus, error) {
 		return val, nil
 	}
 
-	if val, ok := _DataStatusNameToValueMap[strings.ToLower(s)]; ok {
+	if val, ok := _DataStatusLowerNameToValueMap[strings.ToLower(s)]; ok {
 		return val, nil
 	}
 	return 0, fmt.Errorf("%s does not belong to DataStatus values", s)
@@ -288,23 +297,26 @@ func _ModeNoOp() {
 var _ModeValues = []Mode{AutonomousMode, DifferentialMode, EstimatedMode, ManualInputMode, InvalidMode, SimulatorMode, FloatRTKMode, RTKMode, PreciseMode}
 
 var _ModeNameToValueMap = map[string]Mode{
-	_ModeName[0:1]:      AutonomousMode,
+	_ModeName[0:1]: AutonomousMode,
+	_ModeName[1:2]: DifferentialMode,
+	_ModeName[2:3]: EstimatedMode,
+	_ModeName[3:4]: ManualInputMode,
+	_ModeName[4:5]: InvalidMode,
+	_ModeName[5:6]: SimulatorMode,
+	_ModeName[6:7]: FloatRTKMode,
+	_ModeName[7:8]: RTKMode,
+	_ModeName[8:9]: PreciseMode,
+}
+
+var _ModeLowerNameToValueMap = map[string]Mode{
 	_ModeLowerName[0:1]: AutonomousMode,
-	_ModeName[1:2]:      DifferentialMode,
 	_ModeLowerName[1:2]: DifferentialMode,
-	_ModeName[2:3]:      EstimatedMode,
 	_ModeLowerName[2:3]: EstimatedMode,
-	_ModeName[3:4]:      ManualInputMode,
 	_ModeLowerName[3:4]: ManualInputMode,
-	_ModeName[4:5]:      InvalidMode,
 	_ModeLowerName[4:5]: InvalidMode,
-	_ModeName[5:6]:      SimulatorMode,
 	_ModeLowerName[5:6]: SimulatorMode,
-	_ModeName[6:7]:      FloatRTKMode,
 	_ModeLowerName[6:7]: FloatRTKMode,
-	_ModeName[7:8]:      RTKMode,
 	_ModeLowerName[7:8]: RTKMode,
-	_ModeName[8:9]:      PreciseMode,
 	_ModeLowerName[8:9]: PreciseMode,
 }
 
@@ -327,7 +339,7 @@ func ModeString(s string) (Mode, error) {
 		return val, nil
 	}
 
-	if val, ok := _ModeNameToValueMap[strings.ToLower(s)]; ok {
+	if val, ok := _ModeLowerNameToValueMap[strings.ToLower(s)]; ok {
 		return val, nil
 	}
 	return 0, fmt.Errorf("%s does not belong to Mode values", s)

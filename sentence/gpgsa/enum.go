@@ -26,4 +26,4 @@ const (
 	Fix3D // 3
 )
 
-//go:generate go run github.com/dmarkham/enumer@v1.6.3 -type=SelectionMode,FixMode -text -linecomment -transform=first-upper -output=enum_gen.go
+//go:generate go run github.com/dmarkham/enumer@v1.7.2 -type=SelectionMode,FixMode -text -linecomment -transform=first-upper -output=enum_gen.go
