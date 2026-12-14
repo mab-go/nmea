@@ -2,8 +2,8 @@
 // receiver can see, with the elevation, azimuth, and signal-to-noise ratio of each, from any talker
 // (e.g. "$GPGSV" for GPS or "$GLGSV" for GLONASS satellites).
 //
-// A receiver reports its satellites in view as a group of 1 to 9 GSV sentences, sent one after
-// another, each of which lists up to 4 satellites. Parse parses a single sentence. Combining the
+// A receiver reports its satellites in view as a group of GSV sentences (NMEA allows 1 to 9), sent
+// one after another, each of which lists up to 4 satellites. Parse parses a single sentence. Combining the
 // sentences of a group (collecting their Satellites until MessageNumber reaches TotalMessages) is
 // out of the scope of this package and is left to the caller.
 package gsv // import "github.com/mab-go/nmea/sentence/gsv"
@@ -34,8 +34,9 @@ type GSV struct {
 	// (BeiDou), or "GQ" (QZSS).
 	Talker string
 
-	// TotalMessages is the number of sentences in the group, 1 to 9. It is element [1] and is
-	// never empty.
+	// TotalMessages is the number of sentences in the group, 1 to 99: NMEA allows 1 to 9, but a
+	// receiver that tracks more than 36 satellites of one constellation needs more. It is element
+	// [1] and is never empty.
 	TotalMessages int
 
 	// MessageNumber is the number of this sentence within its group, 1 to TotalMessages. It is
@@ -48,9 +49,11 @@ type GSV struct {
 	SatellitesInView int
 
 	// Satellites holds the satellites listed by this sentence, in order. Each is a block of 4
-	// elements, and there are 0 to 4 blocks, starting at element [4]. A block whose 4 elements are
-	// all empty is skipped, so Satellites holds at most 4 entries and is nil if the sentence lists
-	// no satellites.
+	// elements, and there are 0 to 4 blocks, starting at element [4]. A block whose ID is empty is
+	// skipped, after its other elements are checked: usually all 4 are empty, but some receivers
+	// (e.g. Quectel EG25-G) send an elevation and azimuth without an ID, which cannot be attributed
+	// to a satellite. So Satellites holds at most 4 entries and is nil if the sentence lists no
+	// satellites.
 	Satellites []SatelliteInfo
 
 	// SignalID identifies the signal whose SNRs the sentence reports, 0 to 15; its meaning depends
@@ -66,8 +69,8 @@ type GSV struct {
 // at position n (0 to 3) in the sentence is elements [4+4n] to [7+4n]; n can differ from the
 // index of the satellite in GSV.Satellites when an earlier block is empty.
 type SatelliteInfo struct {
-	// ID is the satellite ID (PRN), at least 1. It is element [4+4n] and is never empty when
-	// another element of its block is present. Its numbering depends on the constellation, and
+	// ID is the satellite ID (PRN), at least 1. It is element [4+4n]; a block whose ID is empty is
+	// not a SatelliteInfo (see GSV.Satellites). Its numbering depends on the constellation, and
 	// there is no upper bound: besides GPS (1 to 32), IDs such as 65 to 96 (GLONASS), 120 to 158
 	// (SBAS), and 193 to 202 (QZSS) occur.
 	ID int
@@ -107,7 +110,6 @@ const (
 
 // The error messages for satellite blocks.
 const (
-	msgEmptyID   = "must not be empty when the rest of its satellite block is present"
 	msgFifth     = "must not start a fifth satellite block: a GSV sentence lists at most 4 satellites"
 	msgPartialFn = "must start a satellite block of 4 segments, but only %d segments remain"
 )
@@ -118,8 +120,6 @@ const (
 // Besides the errors for each element, Parse checks the layout of the satellite blocks. Each of
 // these errors is a *sentence.ParsingError whose message is:
 //
-//   - for a block with an empty ID but another element present, at its ID: "must not be empty
-//     when the rest of its satellite block is present";
 //   - for a partial block of 2 or 3 elements, at its first element: "must start a satellite block
 //     of 4 segments, but only 2 segments remain" (or 3);
 //   - for anything after 4 blocks other than a single signal ID, at element [20]: "must not start
@@ -131,7 +131,7 @@ func Parse(s string) (*GSV, error) {
 	}
 
 	gsv := &GSV{Talker: p.Address("GSV")}
-	gsv.TotalMessages = p.RequiredInt(1, 1, 9)
+	gsv.TotalMessages = p.RequiredInt(1, 1, 99)
 	gsv.MessageNumber = p.RequiredInt(2, 1, max(gsv.TotalMessages, 1)) // a no-op if [1] failed
 	gsv.SatellitesInView = p.RequiredInt(3, 0, math.MaxInt)
 	gsv.Satellites, gsv.SignalID = satellites(&p)
@@ -171,22 +171,19 @@ func satellites(p *segment.Parser) ([]SatelliteInfo, sentence.Optional[int]) {
 	return sats, sentence.Optional[int]{}
 }
 
-// block reads the satellite block that starts at element i of p. It returns false if all four
-// elements of the block are empty, or if its ID is empty when another element is present (which
-// it records as an error).
+// block reads the satellite block that starts at element i of p. It returns false if the ID of
+// the block is empty: the block is then skipped, after its other elements are checked.
 func block(p *segment.Parser, i int) (SatelliteInfo, bool) {
-	if p.Raw(i) == "" {
-		if p.Raw(i+1) != "" || p.Raw(i+2) != "" || p.Raw(i+3) != "" {
-			p.Fail(i, msgEmptyID)
-		}
+	var sat SatelliteInfo
 
-		return SatelliteInfo{}, false
+	hasID := p.Raw(i) != ""
+	if hasID {
+		sat.ID = p.RequiredInt(i, 1, math.MaxInt)
 	}
 
-	return SatelliteInfo{
-		ID:        p.RequiredInt(i, 1, math.MaxInt),
-		Elevation: p.OptionalInt(i+1, 0, 90),
-		Azimuth:   p.OptionalInt(i+2, 0, 359),
-		SNR:       p.OptionalInt(i+3, 0, 99),
-	}, true
+	sat.Elevation = p.OptionalInt(i+1, 0, 90)
+	sat.Azimuth = p.OptionalInt(i+2, 0, 359)
+	sat.SNR = p.OptionalInt(i+3, 0, 99)
+
+	return sat, hasID
 }

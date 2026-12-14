@@ -39,11 +39,6 @@ var validNMEATimeInputs = []nmeatimeVec{
 		canon:    "002454.000",
 	},
 	{
-		input:    "2454",
-		expected: sentence.NMEATime{Hour: 0, Minute: 24, Second: 54, Millisecond: 0},
-		canon:    "002454.000",
-	},
-	{
 		input:    "183730",
 		expected: sentence.NMEATime{Hour: 18, Minute: 37, Second: 30, Millisecond: 0},
 		canon:    "183730.000",
@@ -118,6 +113,8 @@ var invalidNMEATimeInputs = []string{
 	"bad_FixTime",
 	"174800.864.0",
 	"45",
+	"2454",
+	"2454.5",
 	"1748XX.864",
 	"174800.XY",
 	"994800.000",
@@ -158,6 +155,7 @@ func TestParseNMEATime_invalidInputs_errorMessages(t *testing.T) {
 		want  string
 	}{
 		{input: "ab4812", want: "invalid hour"},
+		{input: "2454", want: "integer part must be 5 or 6 digits"},
 		{input: "12ab34", want: "invalid minute"},
 		{input: "176099.000", want: "minute 60 out of range [0, 59]"},
 		{input: "174800.-50", want: "invalid fractional seconds"},

@@ -192,6 +192,28 @@ func TestParser_Address(t *testing.T) {
 	}
 }
 
+func TestParser_Address_encapsulation(t *testing.T) {
+	var p Parser
+	if err := p.Parse("!" + withChecksum("GPGGA,123519")[1:]); err != nil {
+		t.Fatalf("an encapsulation sentence should be framed correctly but got %v", err)
+	}
+
+	if actual := p.Address("GGA"); actual != "" {
+		t.Errorf("expected \"\" but got %q", actual)
+	}
+
+	assertError(t, &p, 0, "sentence segment [0] must be \"??GGA\" after \"$\" but was \"GPGGA\" after \"!\" "+
+		"(an encapsulation sentence): unexpected sentence type")
+
+	if !errors.Is(p.Err(), sentence.ErrUnexpectedType) {
+		t.Errorf("the error should wrap ErrUnexpectedType but was %v", p.Err())
+	}
+
+	if err := p.Parse(withChecksum("GPGGA,123519")); err != nil || p.Address("GGA") != "GP" {
+		t.Errorf("Parse should reset the start delimiter, but got %v", p.Err())
+	}
+}
+
 func TestIsAddress(t *testing.T) {
 	tests := map[string]bool{
 		"GPGGA": true, "gngll": true, "BDGSV": true,
@@ -421,7 +443,7 @@ func TestParser_negativeZero(t *testing.T) {
 	inf := math.Inf(1)
 	tests := map[string]func(p *Parser) sentence.Optional[float64]{
 		"-0.0 decimal":  func(p *Parser) sentence.Optional[float64] { return p.OptionalFloat(9, -inf, inf) },
-		"0 with W":      func(p *Parser) sentence.Optional[float64] { return p.Signed(9, 10, 180, "E", "W") },
+		"0 with W":      func(p *Parser) sentence.Optional[float64] { return p.Signed(9, 10, "E", "W") },
 		"0000 with S":   func(p *Parser) sentence.Optional[float64] { return p.Latitude(9, 10) },
 		"-0 of Measure": func(p *Parser) sentence.Optional[float64] { return p.Measure(9, 12, "M", 0, inf) },
 	}
@@ -497,21 +519,29 @@ func TestParser_Latitude(t *testing.T) {
 		{value: "4807.038", hemi: "s", expected: some(-(48 + 7.038/60))},
 		{value: "0000.000", hemi: "N", expected: some(0.0)},
 		{value: "9000.000", hemi: "S", expected: some(-90.0)},
-		{value: "7.5", hemi: "N", expected: some(7.5 / 60)},
-		{value: ".5", hemi: "N", expected: some(0.5 / 60)},
+		{value: "0007.5", hemi: "N", expected: some(7.5 / 60)},
+		{value: "04807.038", hemi: "N", expected: some(48 + 7.038/60)},
 		{value: "4807", hemi: "N", expected: some(48 + 7.0/60)},
+		{value: "4860.000", hemi: "N", expected: some(49.0)},
+		{value: "8960.0000", hemi: "N", expected: some(90.0)},
+		{value: "48.1173", hemi: "N", errSeg: 2, errMsg: "must be an angle in ddmm.mmmm format but was \"48.1173\""},
+		{value: "807.038", hemi: "N", errSeg: 2, errMsg: "must be an angle in ddmm.mmmm format but was \"807.038\""},
+		{value: "7.5", hemi: "N", errSeg: 2, errMsg: "must be an angle in ddmm.mmmm format but was \"7.5\""},
+		{value: ".5", hemi: "N", errSeg: 2, errMsg: "must be an angle in ddmm.mmmm format but was \".5\""},
+		{value: "4860.001", hemi: "N", errSeg: 2, errMsg: "must have at most 60 minutes but was \"4860.001\""},
+		{value: "8960.001", hemi: "N", errSeg: 2, errMsg: "must have at most 60 minutes but was \"8960.001\""},
 		{value: "", hemi: "", expected: sentence.Optional[float64]{}},
 		{value: "", hemi: "N", errSeg: 2, errMsg: "must not be empty when segment [3] is \"N\""},
 		{value: "4807.038", hemi: "", errSeg: 3, errMsg: "must not be empty when segment [2] is \"4807.038\""},
 		{value: "4807.038", hemi: "E", errSeg: 3, errMsg: "must be \"N\" or \"S\" but was \"E\""},
 		{value: "9000.001", hemi: "N", errSeg: 2, errMsg: "must be at most 90 degrees but was \"9000.001\""},
 		{value: "9100.000", hemi: "N", errSeg: 2, errMsg: "must be at most 90 degrees but was \"9100.000\""},
-		{value: "4860.000", hemi: "N", errSeg: 2, errMsg: "must have fewer than 60 minutes but was \"4860.000\""},
+		{value: "4899.000", hemi: "N", errSeg: 2, errMsg: "must have at most 60 minutes but was \"4899.000\""},
 		{value: "-4807.038", hemi: "N", errSeg: 2,
-			errMsg: "must be an angle in (d)ddmm.mmmm format but was \"-4807.038\""},
+			errMsg: "must be an angle in ddmm.mmmm format but was \"-4807.038\""},
 		{value: "+4807.038", hemi: "N", errSeg: 2,
-			errMsg: "must be an angle in (d)ddmm.mmmm format but was \"+4807.038\""},
-		{value: "48o7.038", hemi: "N", errSeg: 2, errMsg: "must be an angle in (d)ddmm.mmmm format but was \"48o7.038\""},
+			errMsg: "must be an angle in ddmm.mmmm format but was \"+4807.038\""},
+		{value: "48o7.038", hemi: "N", errSeg: 2, errMsg: "must be an angle in ddmm.mmmm format but was \"48o7.038\""},
 		{value: strings.Repeat("9", 30) + "00", hemi: "N", errSeg: 2,
 			errMsg: "must be at most 90 degrees but was \"" + strings.Repeat("9", 30) + "00\""},
 	}
@@ -552,6 +582,15 @@ func TestParser_Longitude(t *testing.T) {
 		t.Errorf("expected 180 but got %+v", v)
 	}
 
+	p = mustParse(t, map[int]string{4: "814.4495", 5: "E"})
+	p.Longitude(4, 5)
+	assertError(t, p, 4, "sentence segment [4] must be an angle in dddmm.mmmm format but was \"814.4495\"")
+
+	p = mustParse(t, map[int]string{4: "17960.000", 5: "W"})
+	if v := p.Longitude(4, 5); v != some(-180.0) {
+		t.Errorf("expected -180 but got %+v", v)
+	}
+
 	p = mustParse(t, map[int]string{4: "18000.001"})
 	p.Longitude(4, 5)
 	assertError(t, p, 4, "sentence segment [4] must be at most 180 degrees but was \"18000.001\"")
@@ -564,11 +603,11 @@ func TestParser_Longitude(t *testing.T) {
 func TestParser_Signed(t *testing.T) {
 	good := map[[2]string]sentence.Optional[float64]{
 		{"015.5", "E"}: some(15.5), {"7.1", "w"}: some(-7.1), {"01.", "W"}: some(-1.0), {"180", "E"}: some(180.0),
-		{"0", "E"}: some(0.0), {"", ""}: {},
+		{"0", "E"}: some(0.0), {"", ""}: {}, {"", "W"}: {}, {"", "e"}: {}, {"999.9", "E"}: some(999.9),
 	}
 	for in, expected := range good {
 		p := mustParse(t, map[int]string{9: in[0], 10: in[1]})
-		if v := p.Signed(9, 10, 180, "E", "W"); v != expected {
+		if v := p.Signed(9, 10, "E", "W"); v != expected {
 			t.Errorf("%v: expected %+v but got %+v", in, expected, v)
 		}
 
@@ -576,17 +615,16 @@ func TestParser_Signed(t *testing.T) {
 	}
 
 	bad := map[[2]string]string{
-		{"-1", "E"}:    "sentence segment [9] must be an unsigned decimal number but was \"-1\"",
-		{"+1", "E"}:    "sentence segment [9] must be an unsigned decimal number but was \"+1\"",
-		{"180.1", "E"}: "sentence segment [9] must be at most 180 degrees but was \"180.1\"",
-		{"bad", "E"}:   "sentence segment [9] must be a decimal number but was \"bad\"",
-		{"1", "X"}:     "sentence segment [10] must be \"E\" or \"W\" but was \"X\"",
-		{"1", ""}:      "sentence segment [10] must not be empty when segment [9] is \"1\"",
-		{"", "E"}:      "sentence segment [9] must not be empty when segment [10] is \"E\"",
+		{"-1", "E"}:  "sentence segment [9] must be an unsigned decimal number but was \"-1\"",
+		{"+1", "E"}:  "sentence segment [9] must be an unsigned decimal number but was \"+1\"",
+		{"bad", "E"}: "sentence segment [9] must be a decimal number but was \"bad\"",
+		{"1", "X"}:   "sentence segment [10] must be \"E\" or \"W\" but was \"X\"",
+		{"1", ""}:    "sentence segment [10] must not be empty when segment [9] is \"1\"",
+		{"", "X"}:    "sentence segment [10] must be \"E\" or \"W\" but was \"X\"",
 	}
 	for in, msg := range bad {
 		p := mustParse(t, map[int]string{9: in[0], 10: in[1]})
-		if v := p.Signed(9, 10, 180, "E", "W"); v.Valid {
+		if v := p.Signed(9, 10, "E", "W"); v.Valid {
 			t.Errorf("%v: expected an absent value but got %+v", in, v)
 		}
 
@@ -600,27 +638,29 @@ func TestParser_Signed(t *testing.T) {
 
 type testEnum int
 
-func parseTestEnum(s string) (testEnum, error) {
-	if s == "N" {
-		return 1, nil
+func (e *testEnum) UnmarshalText(text []byte) error {
+	if string(text) != "N" {
+		return errors.New("not a testEnum")
 	}
 
-	return 0, errors.New("not a testEnum")
+	*e = 1
+
+	return nil
 }
 
 func TestEnum(t *testing.T) {
 	p := mustParse(t, nil)
-	if v := Enum(p, 3, "a testEnum", parseTestEnum); v != 1 {
+	if v := Enum[testEnum](p, 3, "a testEnum"); v != 1 {
 		t.Errorf("expected 1 but got %v", v)
 	}
 
-	if v := Enum(p, 13, "a testEnum", parseTestEnum); v != 0 { // segment [13] is empty
+	if v := Enum[testEnum](p, 13, "a testEnum"); v != 0 { // segment [13] is empty
 		t.Errorf("expected 0 but got %v", v)
 	}
 
 	assertNoError(t, p)
 
-	if v := Enum(p, 5, "a testEnum", parseTestEnum); v != 0 { // segment [5] is "W"
+	if v := Enum[testEnum](p, 5, "a testEnum"); v != 0 { // segment [5] is "W"
 		t.Errorf("expected 0 but got %v", v)
 	}
 
@@ -640,10 +680,10 @@ func TestParser_Fail(t *testing.T) {
 
 func TestParser_firstErrorWins(t *testing.T) {
 	p := mustParse(t, nil)
-	Enum(p, 5, "a testEnum", parseTestEnum) // fails at [5]
-	p.OptionalInt(2, 0, 9)                  // would fail at [2]
-	p.Latitude(4, 99)                       // would fail at [99]
-	p.Address("GLL")                        // would fail at [0]
+	Enum[testEnum](p, 5, "a testEnum") // fails at [5]
+	p.OptionalInt(2, 0, 9)             // would fail at [2]
+	p.Latitude(4, 99)                  // would fail at [99]
+	p.Address("GLL")                   // would fail at [0]
 
 	if v := p.OptionalFloat(9, 0, 1000); v.Valid {
 		t.Errorf("accessors should return absent values after an error, but got %+v", v)
@@ -666,8 +706,8 @@ func TestParser_indexBounds(t *testing.T) {
 		"Latitude":      func(p *Parser, i int) { p.Latitude(i, 3) },
 		"Latitude hemi": func(p *Parser, i int) { p.Latitude(2, i) },
 		"Longitude":     func(p *Parser, i int) { p.Longitude(i, 5) },
-		"Signed":        func(p *Parser, i int) { p.Signed(i, 10, 180, "E", "W") },
-		"Enum":          func(p *Parser, i int) { Enum(p, i, "a testEnum", parseTestEnum) },
+		"Signed":        func(p *Parser, i int) { p.Signed(i, 10, "E", "W") },
+		"Enum":          func(p *Parser, i int) { Enum[testEnum](p, i, "a testEnum") },
 		"HexDigit":      func(p *Parser, i int) { p.OptionalHexDigit(i, 0, 15) },
 	}
 	for name, access := range accessors {

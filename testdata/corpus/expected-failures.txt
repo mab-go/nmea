@@ -71,3 +71,39 @@ gpsd/tn200-all.log:48 field SiRF-II placeholder position 36000.0000,N,72000.0000
 gpsd/tn200-all.log:57 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
 gpsd/tn200-all.log:66 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
 gpsd/tn200-all.log:75 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
+
+# Magellan eXplorist 110 swaps the status and mode elements of GLL (",N,V") while it has no fix.
+gpsd/eXplorist110.log:7 field status and mode swapped (",N,V") without a fix
+gpsd/eXplorist110.log:14 field status and mode swapped (",N,V") without a fix
+gpsd/eXplorist110.log:21 field status and mode swapped (",N,V") without a fix
+gpsd/eXplorist110.log:28 field status and mode swapped (",N,V") without a fix
+gpsd/eXplorist110.log:35 field status and mode swapped (",N,V") without a fix
+gpsd/eXplorist110.log:36 field status and mode swapped (",N,V") without a fix
+gpsd/eXplorist110.log:43 field status and mode swapped (",N,V") without a fix
+gpsd/eXplorist110.log:50 field status and mode swapped (",N,V") without a fix
+gpsd/eXplorist110.log:57 field status and mode swapped (",N,V") without a fix
+gpsd/eXplorist110.log:58 field status and mode swapped (",N,V") without a fix
+gpsd/eXplorist110.log:65 field status and mode swapped (",N,V") without a fix
+
+# HP (Symmetricom) 58534A sends no checksums, which this module requires.
+gpsd/hp58534a.log:9 malformed no checksum (HP 58534A)
+gpsd/hp58534a.log:10 malformed no checksum (HP 58534A)
+gpsd/hp58534a.log:11 malformed no checksum (HP 58534A)
+gpsd/hp58534a.log:12 malformed no checksum (HP 58534A)
+gpsd/hp58534a.log:13 malformed no checksum (HP 58534A)
+gpsd/hp58534a.log:14 malformed no checksum (HP 58534A)
+gpsd/hp58534a.log:15 malformed no checksum (HP 58534A)
+gpsd/hp58534a.log:16 malformed no checksum (HP 58534A)
+gpsd/hp58534a.log:17 malformed no checksum (HP 58534A)
+gpsd/hp58534a.log:18 malformed no checksum (HP 58534A)
+gpsd/hp58534a.log:19 malformed no checksum (HP 58534A)
+gpsd/hp58534a.log:20 malformed no checksum (HP 58534A)
+gpsd/hp58534a.log:21 malformed no checksum (HP 58534A)
+
+# i.Trek M3 sends a truncated GSA while it has no fix.
+gpsd/iTrek.log:15 field truncated no-fix GSA ("$GPGSA,A,1,,,,")
+
+# San Jose Navigation FV-M11 (MTK-3301) sends proprietary $POLYN sentences without a checksum.
+gpsd/mtk-3301.log:21 malformed proprietary $POLYN sentence without a checksum
+gpsd/mtk-3301.log:22 malformed proprietary $POLYN sentence without a checksum
+gpsd/mtk-3301.log:23 malformed proprietary $POLYN sentence without a checksum

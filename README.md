@@ -114,9 +114,15 @@ It is the package's `ExampleParse`, which `go test` runs. Each sentence package 
 - **NMEA versions:** sentences from NMEA 2.0 to 4.11 parse. Fields that later versions added (mode
   indicators, RMC navigational status, GSA system ID, GSV signal ID) are read when present and are
   absent otherwise; extra trailing fields are ignored (except in GSV, where they are ambiguous).
-- **Tested on real data:** 19 receiver logs from the [GPSD](https://gpsd.io) project (u-blox,
-  Quectel, Unicore, SkyTraq, ST, Garmin, SiRF, Magellan, Motorola and others, 2005 to 2026), and
-  cross-checked field by field against go-nmea. See `testdata/corpus` and `tools/crosscheck`.
+- **Receiver quirks:** forms that real receivers send outside the standard are accepted where
+  their meaning is unambiguous, and documented on the fields they affect: RMC magnetic variation
+  sent as `999.9` (not available), as a direction without a value, or as a single element before
+  the mode; GGA without its last element; GSA with 24 satellite slots, or a decimal number where
+  NMEA 4.10 puts the system ID; a GSV satellite block without an ID (skipped); and 60 minutes in a
+  coordinate (`8960.0000,N` is 90° N).
+- **Tested on real data:** 31 receiver logs from the [GPSD](https://gpsd.io) project (u-blox,
+  Quectel, Unicore, SkyTraq, ST, Garmin, SiRF, MTK, Magellan, Motorola and others, 2005 to 2026),
+  and cross-checked field by field against go-nmea. See `testdata/corpus` and `tools/crosscheck`.
 
 ---
 
@@ -135,10 +141,12 @@ It is the package's `ExampleParse`, which `go test` runs. Each sentence package 
   (with the two-digit year as sent). `date.Time(t)` combines them into a `time.Time`, reading years
   80 to 99 as 1980 to 1999 and 00 to 79 as 2000 to 2079.
 - **Enums** (fix quality, data status, mode, …) are named constants whose `String()` is the letter
-  or digit NMEA uses; the zero value means the field was empty.
-- **Validation:** every value with a natural range is checked (latitude at most 90°, minutes below
-  60, course 0 to 360, DOP at least 0, elevation 0 to 90, …), as are dates, unit letters and enum
-  letters. Numbers must be plain decimals. Matching is case-insensitive.
+  or digit NMEA uses; the zero value means the field was empty, and prints and marshals as `""`.
+- **Validation:** every value with a natural range is checked (latitude at most 90°, at most 60
+  minutes, course 0 to 360, DOP at least 0, elevation 0 to 90, …), as are dates, unit letters and
+  enum letters. Numbers must be plain decimals; coordinates need at least two digits of degrees
+  for latitude and three for longitude (so decimal degrees are not misread as minutes), and times
+  at least five digits (`hmmss`). Matching is case-insensitive.
 
 ---
 
@@ -149,31 +157,38 @@ line:
 
 | Category    | Test                                                      | Meaning |
 |-------------|-----------------------------------------------------------|---------|
-| malformed   | `errors.Is(err, sentence.ErrMalformedSentence)`           | Not an NMEA sentence: no `$`, no checksum, bad characters, junk after the checksum, two sentences run together |
+| malformed   | `errors.Is(err, sentence.ErrMalformedSentence)`           | Not an NMEA sentence: no `$` or `!`, no checksum, no address field, bad characters, junk after the checksum, two sentences run together |
 | checksum    | `errors.Is(err, sentence.ErrChecksumMismatch)`            | Corrupted in transit |
-| unsupported | `errors.Is(err, sentence.ErrUnsupportedType)`             | A valid sentence of a type this module does not parse (`nmea.Parse` only) |
-| wrong type  | `errors.Is(err, sentence.ErrUnexpectedType)`              | A sentence package's `Parse` was given another type |
+| unsupported | `errors.Is(err, sentence.ErrUnsupportedType)`             | A valid sentence of a type this module does not parse, including proprietary (`$P…`) and encapsulation (`!…`, e.g. AIS) sentences (`nmea.Parse` only) |
+| wrong type  | `errors.Is(err, sentence.ErrUnexpectedType)`              | A sentence package's `Parse` was given another type, or an encapsulation (`!…`) sentence |
 | field       | `errors.As(err, &pe)` with `pe *sentence.ParsingError`    | A field is missing, malformed or out of range: `pe.Segment` is its index, and `pe.Err` the cause, if any |
 
-The wrong-type error is also a `*sentence.ParsingError`, for segment 0. A trailing `\r\n` or `\n`
-is not an error.
+The wrong-type error is also a `*sentence.ParsingError`, for segment 0. Trailing `\r` and `\n`
+characters are not an error.
 
 ---
 
 ## Known Limitations
 
-- **Six sentence types.** Everything else, including AIS (`!AIVDM`), proprietary (`$P…`) and NMEA
-  4 tag blocks (`\s:…\`), is reported as unsupported or malformed.
+- **Six sentence types.** Everything else, including AIS (`!AIVDM`) and proprietary (`$P…`, such
+  as Quectel's `$PQGSV`) sentences, is reported as unsupported; NMEA 4 tag blocks (`\s:…\`) are
+  malformed.
 - **GSV is parsed one sentence at a time.** Combining a group of GSV sentences, and checking the
   satellites-in-view count against them, is up to the caller (see `gsv.ExampleParse`).
 - **Placeholder values are errors.** Some receivers send impossible values before they have a fix
   (a SiRF II chipset sends the position `36000.0000,N,72000.0000,E`); these are field errors rather
   than absent values.
+- **Rejected receiver quirks.** Sentences without a checksum (the HP 58534A sends none) are
+  malformed. The Magellan eXplorist 110 swaps the status and mode of GLL while it has no fix, and
+  the i.Trek M3 truncates its no-fix GSA; both are field errors. Values that gpsd documents but
+  that no log in the test corpus contains are rejected too: GSA fix mode `E` (u-blox Antaris dead
+  reckoning) and the Quectel mode letters `C`, `U` and `V`.
 - **Two-digit years** are kept as sent; `NMEADate.Time` cannot correct the old dates (e.g. 1999)
   that receivers with a GPS week-rollover bug report.
 - **Legacy forms:** the NMEA 1.x VTG form without unit letters is rejected.
-- **Deliberately lenient:** the 82-character sentence limit is not enforced, and talker IDs, enum
-  letters and units match case-insensitively.
+- **Deliberately lenient:** the 82-character sentence limit is not enforced, talker IDs, enum
+  letters and units match case-insensitively, and any trailing `\r` and `\n` characters are
+  ignored.
 
 ---
 
@@ -190,7 +205,7 @@ Then:
 ```bash
 make test         # Run all tests (with -race by default)
 make test:cover   # Tests + HTML coverage report
-make cover:check  # Fail if any package is below 95% coverage (generated code excluded)
+make cover:check  # Fail if any package is below 95% coverage
 make fuzz         # Run every fuzz target (FUZZTIME=30s each by default)
 make crosscheck   # Compare every field with go-nmea over the test corpus
 make lint         # golangci-lint (both modules)

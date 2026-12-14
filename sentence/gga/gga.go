@@ -11,48 +11,56 @@ import (
 
 // GGA represents a GGA (Global Positioning System Fix Data) sentence.
 //
-// Receivers leave most fields empty until they have a fix (FixQuality is then InvalidFixQuality).
-// Empty fields parse as absent Optional values, and an empty FixQuality as FixQuality(0). Fields
-// after element [14] are ignored.
+// Elements [0] to [13] are required; element [14] is read only if present, because some receivers
+// (e.g. Saab R4) omit it. Receivers leave most fields empty until they have a fix (FixQuality is
+// then InvalidFixQuality). Empty fields parse as absent Optional values, and an empty FixQuality as
+// FixQuality(0). Fields after element [14] are ignored.
 type GGA struct {
 	// Talker is the talker ID from element [0] in upper case, e.g. "GP" (GPS) or "GN" (GNSS).
 	Talker string
 
-	// FixTime is the UTC time of the fix. It is element [1].
+	// FixTime is the UTC time of the fix. It is element [1], and is absent until the receiver
+	// knows the time.
 	FixTime sentence.Optional[sentence.NMEATime]
 
-	// Latitude is the latitude of the fix in decimal degrees, negative in the southern hemisphere.
-	// It is elements [2] ((d)ddmm.mmmm) and [3] ("N" or "S").
+	// Latitude is the latitude of the fix in decimal degrees (-90 to 90), negative in the southern
+	// hemisphere. It is elements [2] (ddmm.mmmm) and [3] ("N" or "S"), and is absent when both are
+	// empty, e.g. before the first fix.
 	Latitude sentence.Optional[float64]
 
-	// Longitude is the longitude of the fix in decimal degrees, negative in the western hemisphere.
-	// It is elements [4] ((d)ddmm.mmmm) and [5] ("E" or "W").
+	// Longitude is the longitude of the fix in decimal degrees (-180 to 180), negative in the
+	// western hemisphere. It is elements [4] (dddmm.mmmm) and [5] ("E" or "W"), and is absent when
+	// both are empty, e.g. before the first fix.
 	Longitude sentence.Optional[float64]
 
-	// FixQuality indicates the type of fix. It is element [6].
+	// FixQuality indicates the type of fix. It is element [6]; FixQuality(0) means it was empty.
 	FixQuality FixQuality
 
-	// SatCount is the number of satellites used in the fix (at least 0). It is element [7].
+	// SatCount is the number of satellites used in the fix (at least 0). It is element [7], and is
+	// absent when the receiver leaves it empty (some do before the first fix).
 	SatCount sentence.Optional[int]
 
-	// HDOP is the horizontal dilution of precision (at least 0). It is element [8].
+	// HDOP is the horizontal dilution of precision (at least 0). It is element [8], and is absent
+	// when the receiver has no fix.
 	HDOP sentence.Optional[float64]
 
 	// Altitude is the altitude of the antenna above mean sea level, in meters. It is element [9];
-	// element [10], its unit, must be "M" or empty.
+	// element [10], its unit, must be "M" or empty. It is absent when the receiver has no fix.
 	Altitude sentence.Optional[float64]
 
 	// GeoidHeight is the height of the geoid (mean sea level) above the WGS84 ellipsoid, in meters
 	// (negative if the geoid is below the ellipsoid). It is element [11]; element [12], its unit,
-	// must be "M" or empty.
+	// must be "M" or empty. It is absent when the receiver has no fix or does not report it.
 	GeoidHeight sentence.Optional[float64]
 
 	// DGPSUpdateAge is the time since the last differential correction, in seconds (at least 0).
 	// It is element [13], and is usually absent when no differential correction is used.
 	DGPSUpdateAge sentence.Optional[float64]
 
-	// DGPSStationID is the ID of the differential reference station, 0 to 1023. It is element
-	// [14], and is usually absent when no differential correction is used.
+	// DGPSStationID is the ID of the differential reference station, 0 to 4095: NMEA gives 0 to
+	// 1023, but RTK receivers report RTCM 3 reference station IDs, which go up to 4095. It is
+	// element [14], and is usually absent when no differential correction is used, or when the
+	// receiver omits element [14].
 	DGPSStationID sentence.Optional[int]
 }
 
@@ -83,13 +91,16 @@ func Parse(s string) (*GGA, error) {
 		FixTime:       p.OptionalTime(1),
 		Latitude:      p.Latitude(2, 3),
 		Longitude:     p.Longitude(4, 5),
-		FixQuality:    segment.Enum(&p, 6, "a FixQuality", FixQualityString),
+		FixQuality:    segment.Enum[FixQuality](&p, 6, "a FixQuality"),
 		SatCount:      p.OptionalInt(7, 0, math.MaxInt),
 		HDOP:          p.OptionalFloat(8, 0, inf),
 		Altitude:      p.Measure(9, 10, "M", -inf, inf),
 		GeoidHeight:   p.Measure(11, 12, "M", -inf, inf),
 		DGPSUpdateAge: p.OptionalFloat(13, 0, inf),
-		DGPSStationID: p.OptionalInt(14, 0, 1023),
+	}
+
+	if p.SegmentCount() > 14 {
+		gga.DGPSStationID = p.OptionalInt(14, 0, 4095)
 	}
 
 	if err := p.Err(); err != nil {

@@ -58,9 +58,6 @@ linters:
     rules:
       - linters:
           - lll
-        source: "^//go:generate "
-      - linters:
-          - lll
         path: (.+)_test\.go
     paths:
       - third_party$

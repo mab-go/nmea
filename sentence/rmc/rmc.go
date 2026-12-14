@@ -4,6 +4,7 @@ package rmc // import "github.com/mab-go/nmea/sentence/rmc"
 
 import (
 	"math"
+	"strings"
 
 	"github.com/mab-go/nmea/internal/segment"
 	"github.com/mab-go/nmea/sentence"
@@ -13,7 +14,10 @@ import (
 //
 // Elements [0] to [11] (the NMEA 2.0 form) are required: Mode (NMEA 2.3) and NavStatus (NMEA 4.10)
 // are trailing fields that older receivers omit, and they are left at their zero values when
-// absent. Receivers leave most fields empty until they have a fix (DataStatus is then
+// absent. Some receivers (e.g. Saab R4, Motorola T805) send a single magnetic variation element
+// followed by the mode: a 12-element sentence whose element [11] is a Mode other than "E" (which
+// is read as the direction "E") is read that way, with element [10] checked as an unsigned decimal
+// and MagneticVariation absent. Receivers leave most fields empty until they have a fix (DataStatus is then
 // InvalidDataStatus), although some send a placeholder or last known position instead. Empty fields
 // parse as absent Optional values, and empty enum fields as their zero values. Fields after element
 // [13] are ignored.
@@ -22,7 +26,7 @@ type RMC struct {
 	Talker string
 
 	// FixTime is the UTC time of the fix. It is element [1], and is absent until the receiver
-	// knows the time. Use Date.V.Time(FixTime.V) to combine it with Date.
+	// knows the time. When both FixTime and Date are valid, Date.V.Time(FixTime.V) combines them.
 	FixTime sentence.Optional[sentence.NMEATime]
 
 	// DataStatus indicates whether the data is valid (ValidDataStatus) or not, e.g. because the
@@ -30,12 +34,12 @@ type RMC struct {
 	DataStatus sentence.DataStatus
 
 	// Latitude is the latitude of the fix in decimal degrees (-90 to 90), negative in the southern
-	// hemisphere. It is elements [3] ((d)ddmm.mmmm) and [4] ("N" or "S"), and is absent when both
+	// hemisphere. It is elements [3] (ddmm.mmmm) and [4] ("N" or "S"), and is absent when both
 	// are empty, e.g. before the first fix.
 	Latitude sentence.Optional[float64]
 
 	// Longitude is the longitude of the fix in decimal degrees (-180 to 180), negative in the
-	// western hemisphere. It is elements [5] ((d)ddmm.mmmm) and [6] ("E" or "W"), and is absent
+	// western hemisphere. It is elements [5] (dddmm.mmmm) and [6] ("E" or "W"), and is absent
 	// when both are empty, e.g. before the first fix.
 	Longitude sentence.Optional[float64]
 
@@ -53,12 +57,16 @@ type RMC struct {
 	Date sentence.Optional[sentence.NMEADate]
 
 	// MagneticVariation is the magnetic variation in degrees (-180 to 180), positive to the east
-	// and negative to the west. It is elements [10] (unsigned degrees) and [11] ("E" or "W"), and is
-	// absent when both are empty, as most receivers send them.
+	// and negative to the west. It is elements [10] (unsigned degrees) and [11] ("E" or "W"). It is
+	// absent when element [10] is empty, as most receivers send it (element [11] must then be
+	// empty, "E" or "W"); when element [10] is above 180, which some receivers (e.g. Caterpillar
+	// MS352, "999.9") send when it is not available; and in the single-element form described
+	// above.
 	MagneticVariation sentence.Optional[float64]
 
 	// Mode is the positioning system mode indicator. It is element [12], which was added in NMEA
-	// 2.3; Mode(0) means it was empty or absent.
+	// 2.3, or element [11] in the single magnetic variation element form described above; Mode(0)
+	// means it was empty or absent.
 	Mode sentence.Mode
 
 	// NavStatus is the navigational status indicator. It is element [13], which was added in NMEA
@@ -90,24 +98,33 @@ func Parse(s string) (*RMC, error) {
 	}
 
 	rmc := &RMC{
-		Talker:            p.Address("RMC"),
-		FixTime:           p.OptionalTime(1),
-		DataStatus:        segment.Enum(&p, 2, "a DataStatus", sentence.DataStatusString),
-		Latitude:          p.Latitude(3, 4),
-		Longitude:         p.Longitude(5, 6),
-		SpeedKnots:        p.OptionalFloat(7, 0, math.Inf(1)),
-		Course:            p.OptionalFloat(8, 0, 360),
-		Date:              p.OptionalDate(9),
-		MagneticVariation: p.Signed(10, 11, 180, "E", "W"),
+		Talker:     p.Address("RMC"),
+		FixTime:    p.OptionalTime(1),
+		DataStatus: segment.Enum[sentence.DataStatus](&p, 2, "a DataStatus"),
+		Latitude:   p.Latitude(3, 4),
+		Longitude:  p.Longitude(5, 6),
+		SpeedKnots: p.OptionalFloat(7, 0, math.Inf(1)),
+		Course:     p.OptionalFloat(8, 0, 360),
+		Date:       p.OptionalDate(9),
 	}
 
 	n := p.SegmentCount()
-	if n > 12 {
-		rmc.Mode = segment.Enum(&p, 12, "a Mode", sentence.ModeString)
+	if n == 12 && isModeNotDirection(p.Raw(11)) {
+		p.OptionalFloat(10, 0, math.Inf(1)) // a variation without a direction: checked, then dropped
+		rmc.Mode = segment.Enum[sentence.Mode](&p, 11, "a Mode")
+	} else {
+		rmc.MagneticVariation = p.Signed(10, 11, "E", "W")
+		if math.Abs(rmc.MagneticVariation.V) > 180 {
+			rmc.MagneticVariation = sentence.Optional[float64]{} // "not available", e.g. 999.9
+		}
+
+		if n > 12 {
+			rmc.Mode = segment.Enum[sentence.Mode](&p, 12, "a Mode")
+		}
 	}
 
 	if n > 13 {
-		rmc.NavStatus = segment.Enum(&p, 13, "a NavStatus", NavStatusString)
+		rmc.NavStatus = segment.Enum[NavStatus](&p, 13, "a NavStatus")
 	}
 
 	if err := p.Err(); err != nil {
@@ -115,4 +132,13 @@ func Parse(s string) (*RMC, error) {
 	}
 
 	return rmc, nil
+}
+
+// isModeNotDirection reports whether s, element [11] of a 12-element sentence, is a Mode and not a
+// magnetic variation direction: that is, whether the receiver sent a single magnetic variation
+// element followed by the mode.
+func isModeNotDirection(s string) bool {
+	var m sentence.Mode
+
+	return s != "" && !strings.EqualFold(s, "E") && !strings.EqualFold(s, "W") && m.UnmarshalText([]byte(s)) == nil
 }

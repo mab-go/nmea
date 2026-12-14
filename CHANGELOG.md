@@ -27,7 +27,14 @@ For NMEA sentences other than the six below, use
   (`ErrMalformedSentence`), checksum (`ErrChecksumMismatch`), unsupported (`ErrUnsupportedType`),
   wrong type (`*ParsingError` wrapping `ErrUnexpectedType`) or field (`*ParsingError`, with the
   cause in `Err` when there is one).
-- Tested against 19 real receiver logs from the GPSD project and cross-checked field by field with
+- Receiver quirks seen in real logs are accepted where their meaning is unambiguous, and
+  documented on the affected fields: RMC magnetic variation sent as `999.9`, as a direction
+  without a value, or as a single element before the mode; GGA without its last element; GSA with
+  24 PRN slots or a decimal number as element [18]; GSV satellite blocks without an ID (skipped);
+  and coordinates with exactly 60 minutes.
+- Encapsulation sentences (`!AIVDM` and the like) are framed correctly: `nmea.Parse` reports them
+  as unsupported rather than malformed.
+- Tested against 31 real receiver logs from the GPSD project and cross-checked field by field with
   go-nmea (see `testdata/corpus` and `tools/crosscheck`); every parser is fuzzed.
 
 ### Changed (breaking)
@@ -46,12 +53,20 @@ For NMEA sentences other than the six below, use
   GSA gains `SystemID`. GGA's DGPS fields and GLL's `FixTime` are optional.
 - `ParsingError.Segment` is an `int`, `ParsingError` is returned as a pointer (`*ParsingError`) and
   wraps its cause.
-- Sentences are validated strictly: anything after the checksum other than a line terminator,
-  non-printable or reserved characters, `NaN`/`Inf`/exponents in numbers, out-of-range values and
-  unknown enum letters are errors. Addresses, enum letters and units are matched case-insensitively.
+- Sentences are validated strictly: anything after the checksum other than line terminator
+  characters, a missing address field, non-printable or reserved characters, `NaN`/`Inf`/exponents
+  in numbers, coordinates without enough digits of degrees (e.g. decimal degrees), times of fewer
+  than five digits, out-of-range values and unknown enum letters are errors. Addresses, enum
+  letters and units are matched case-insensitively.
+- Enums have three methods, `String`, `MarshalText` and `UnmarshalText`, in which the zero value
+  (an empty field) is `""`, so a parsed sentence round-trips through JSON. The GSA fix modes are
+  renamed `NoFixMode`, `Fix2DMode` and `Fix3DMode` (from `NoFix`, `Fix2D` and `Fix3D`), in line with
+  every other enum constant.
 - The minimum Go version is 1.22 (it was 1.26), and the module has no dependencies.
 
 ### Removed
 
 - `sentence.SegmentParser` and the per-package `SegmentParser` types (the parser is now internal),
   and the `sentence/testhelp` package.
+- The functions that enumer generated for each enum: `<Type>String` (use `UnmarshalText`),
+  `<Type>Values`, `<Type>Strings` and `IsA<Type>`.

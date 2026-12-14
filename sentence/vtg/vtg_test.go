@@ -432,9 +432,7 @@ func checkInvariants(t *testing.T, v *VTG) {
 	nmeatest.CheckRange(t, "SpeedKnots", v.SpeedKnots, 0, inf)
 	nmeatest.CheckRange(t, "SpeedKmh", v.SpeedKmh, 0, inf)
 
-	if v.Mode != 0 && !v.Mode.IsAMode() {
-		t.Errorf("invalid Mode %d", v.Mode)
-	}
+	nmeatest.CheckEnum(t, "Mode", v.Mode)
 }
 
 func FuzzParse(f *testing.F) {
@@ -490,5 +488,5 @@ func ExampleParse() {
 	}
 	// Output:
 	// GN: 6.56 kn (12.1 km/h), course 175.87 degrees true, mode "A"
-	// GP: 5.5 kn (10.2 km/h), course 54.7 degrees true, 34.4 degrees magnetic, mode "Mode(0)"
+	// GP: 5.5 kn (10.2 km/h), course 54.7 degrees true, 34.4 degrees magnetic, mode ""
 }

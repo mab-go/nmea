@@ -39,7 +39,7 @@ var goodTestData = map[string]testVec{
 	"AMOD AGL3080 [3D/full]": {
 		input: "$GPGSA,A,3,03,22,06,19,11,14,32,01,28,18,,,1.8,0.8,1.6*3F",
 		expected: GSA{
-			Talker: "GP", SelectionMode: AutomaticSelectionMode, FixMode: Fix3D,
+			Talker: "GP", SelectionMode: AutomaticSelectionMode, FixMode: Fix3DMode,
 			PRNs: []int{3, 22, 6, 19, 11, 14, 32, 1, 28, 18},
 			PDOP: some(1.8), HDOP: some(0.8), VDOP: some(1.6),
 		},
@@ -48,7 +48,7 @@ var goodTestData = map[string]testVec{
 	"AMOD AGL3080 [3D/sparse]": {
 		input: "$GPGSA,A,3,03,22,06,19,14,32,28,18,,,,,2.1,1.0,1.8*33",
 		expected: GSA{
-			Talker: "GP", SelectionMode: AutomaticSelectionMode, FixMode: Fix3D,
+			Talker: "GP", SelectionMode: AutomaticSelectionMode, FixMode: Fix3DMode,
 			PRNs: []int{3, 22, 6, 19, 14, 32, 28, 18},
 			PDOP: some(2.1), HDOP: some(1.0), VDOP: some(1.8),
 		},
@@ -57,7 +57,7 @@ var goodTestData = map[string]testVec{
 	"AMOD AGL3080 [2D/degraded]": {
 		input: "$GPGSA,A,2,03,32,18,,,,,,,,,,3.1,2.9,1.0*30",
 		expected: GSA{
-			Talker: "GP", SelectionMode: AutomaticSelectionMode, FixMode: Fix2D,
+			Talker: "GP", SelectionMode: AutomaticSelectionMode, FixMode: Fix2DMode,
 			PRNs: []int{3, 32, 18},
 			PDOP: some(3.1), HDOP: some(2.9), VDOP: some(1.0),
 		},
@@ -67,7 +67,7 @@ var goodTestData = map[string]testVec{
 	"AMOD AGL3080 [lost/sentinel]": {
 		input: "$GPGSA,A,2,,,,,,,,,,,,,50.0,50.0,50.0*06",
 		expected: GSA{
-			Talker: "GP", SelectionMode: AutomaticSelectionMode, FixMode: Fix2D,
+			Talker: "GP", SelectionMode: AutomaticSelectionMode, FixMode: Fix2DMode,
 			PDOP: some(50), HDOP: some(50), VDOP: some(50),
 		},
 	},
@@ -75,20 +75,20 @@ var goodTestData = map[string]testVec{
 	"u-blox [no fix]": {
 		input: "$GPGSA,A,1,,,,,,,,,,,,,99.99,99.99,99.99*30",
 		expected: GSA{
-			Talker: "GP", SelectionMode: AutomaticSelectionMode, FixMode: NoFix,
+			Talker: "GP", SelectionMode: AutomaticSelectionMode, FixMode: NoFixMode,
 			PDOP: some(99.99), HDOP: some(99.99), VDOP: some(99.99),
 		},
 	},
 	// Scenario: no fix, with the DOP fields left empty (absent, not zero)
 	"No Fix [empty DOP]": {
 		input:    "$GPGSA,A,1,,,,,,,,,,,,,,,*1E",
-		expected: GSA{Talker: "GP", SelectionMode: AutomaticSelectionMode, FixMode: NoFix},
+		expected: GSA{Talker: "GP", SelectionMode: AutomaticSelectionMode, FixMode: NoFixMode},
 	},
 	// Scenario: manual selection, every slot used, a gap-free list
 	"Manual Selection [all 12]": {
 		input: "$GPGSA,M,3,01,02,03,04,05,06,07,08,09,10,11,12,2.5,1.5,2.0*3C",
 		expected: GSA{
-			Talker: "GP", SelectionMode: ManualSelectionMode, FixMode: Fix3D,
+			Talker: "GP", SelectionMode: ManualSelectionMode, FixMode: Fix3DMode,
 			PRNs: []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12},
 			PDOP: some(2.5), HDOP: some(1.5), VDOP: some(2.0),
 		},
@@ -97,7 +97,7 @@ var goodTestData = map[string]testVec{
 	"SBAS PRN and Gap": {
 		input: "$GPGSA,A,3,04,05,,09,12,24,135,,,,,,2.5,1.3,2.1*0E",
 		expected: GSA{
-			Talker: "GP", SelectionMode: AutomaticSelectionMode, FixMode: Fix3D,
+			Talker: "GP", SelectionMode: AutomaticSelectionMode, FixMode: Fix3DMode,
 			PRNs: []int{4, 5, 9, 12, 24, 135},
 			PDOP: some(2.5), HDOP: some(1.3), VDOP: some(2.1),
 		},
@@ -106,18 +106,64 @@ var goodTestData = map[string]testVec{
 	"NMEA 4.10 [GN talker, system ID]": {
 		input: withChecks("GNGSA,A,3,13,15,18,20,23,24,29,,,,,,1.32,0.68,1.13,1"),
 		expected: GSA{
-			Talker: "GN", SelectionMode: AutomaticSelectionMode, FixMode: Fix3D,
+			Talker: "GN", SelectionMode: AutomaticSelectionMode, FixMode: Fix3DMode,
 			PRNs: []int{13, 15, 18, 20, 23, 24, 29},
 			PDOP: some(1.32), HDOP: some(0.68), VDOP: some(1.13), SystemID: someInt(1),
 		},
 	},
-	// Scenario: range bounds, literal zero DOPs, an extra trailing field, all in lower case
-	"Range Bounds and Extra Field": {
-		input: strings.ToLower(withChecks("bdgsa,a,3,1,999,,,,,,,,,,,0,0.0,0.00,f,extra")),
+	// Scenario: range bounds and literal zero DOPs, all in lower case
+	"Range Bounds": {
+		input: strings.ToLower(withChecks("bdgsa,a,3,1,999,,,,,,,,,,,0,0.0,0.00,f")),
 		expected: GSA{
-			Talker: "BD", SelectionMode: AutomaticSelectionMode, FixMode: Fix3D,
+			Talker: "BD", SelectionMode: AutomaticSelectionMode, FixMode: Fix3DMode,
 			PRNs: []int{1, 999},
 			PDOP: some(0), HDOP: some(0), VDOP: some(0), SystemID: someInt(15),
+		},
+	},
+	// Scenario: system ID 0, which some Trimble receivers send for QZSS
+	"SystemID Zero": {
+		input: withChecks("GNGSA,A,3,193,,,,,,,,,,,,1.0,1.0,1.0,0"),
+		expected: GSA{
+			Talker: "GN", SelectionMode: AutomaticSelectionMode, FixMode: Fix3DMode,
+			PRNs: []int{193},
+			PDOP: some(1.0), HDOP: some(1.0), VDOP: some(1.0), SystemID: someInt(0),
+		},
+	},
+	// Source: testdata/corpus/gpsd/ch-4701.log:10. 30 segments: 24 PRN slots, then the DOPs.
+	"NAVIOR-24 CH-4701 [24 PRN slots]": {
+		input: "$GPGSA,A,3,23,13,07,25,,,,,,,,,,,,,,,,,,,,,09.2,07.2,05.7*0D",
+		expected: GSA{
+			Talker: "GP", SelectionMode: AutomaticSelectionMode, FixMode: Fix3DMode,
+			PRNs: []int{23, 13, 7, 25},
+			PDOP: some(9.2), HDOP: some(7.2), VDOP: some(5.7),
+		},
+	},
+	// Scenario: the 24-slot form with more than 12 satellites
+	"24 PRN Slots, 15 Satellites": {
+		input: withChecks("GPGSA,A,3,01,02,03,04,05,06,07,08,09,10,11,12,13,14,15,,,,,,,,,,1.0,2.0,3.0"),
+		expected: GSA{
+			Talker: "GP", SelectionMode: AutomaticSelectionMode, FixMode: Fix3DMode,
+			PRNs: []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
+			PDOP: some(1.0), HDOP: some(2.0), VDOP: some(3.0),
+		},
+	},
+	// Source: testdata/corpus/gpsd/beidou-bd.log:59. SiRF TriG sends a decimal number as element
+	// [18], which is not a system ID.
+	"AtlasVI SiRF TriG [decimal element 18]": {
+		input: "$GPGSA,A,3,25,32,,,,,,,,,,,5.1,1.3,4.9,3.3*3D",
+		expected: GSA{
+			Talker: "GP", SelectionMode: AutomaticSelectionMode, FixMode: Fix3DMode,
+			PRNs: []int{25, 32},
+			PDOP: some(5.1), HDOP: some(1.3), VDOP: some(4.9),
+		},
+	},
+	// Source: testdata/corpus/gpsd/beidou-bd.log:60. The same from the "BD" (BeiDou) talker.
+	"AtlasVI SiRF TriG [BD talker]": {
+		input: "$BDGSA,A,3,02,03,04,,,,,,,,,,5.1,1.3,4.9,3.3*2F",
+		expected: GSA{
+			Talker: "BD", SelectionMode: AutomaticSelectionMode, FixMode: Fix3DMode,
+			PRNs: []int{2, 3, 4},
+			PDOP: some(5.1), HDOP: some(1.3), VDOP: some(4.9),
 		},
 	},
 }
@@ -151,8 +197,18 @@ var badTestData = map[string]badVec{
 		errMsg: "must be a decimal number but was \"Inf\""},
 	"Bad SystemID": {input: withChecks(baseBody + ",X"), segment: 18,
 		errMsg: "must be a hexadecimal digit but was \"X\""},
-	"SystemID Out of Range": {input: withChecks(baseBody + ",0"), segment: 18,
-		errMsg: "must be within [1, 15] but was \"0\""},
+	"Negative Decimal Element 18": {input: withChecks(baseBody + ",-1.2"), segment: 18,
+		errMsg: "must be at least 0 but was \"-1.2\""},
+	"Bad Decimal Element 18": {input: withChecks(baseBody + ",1.2.3"), segment: 18,
+		errMsg: "must be a decimal number but was \"1.2.3\""},
+	"Extra Field After SystemID": {input: withChecks(baseBody + ",1,extra"), segment: 15,
+		errMsg: "must be an integer but was \"1.8\""},
+	"Bad PRN in Long Form": {
+		input:   withChecks("GPGSA,A,3,23,13,x,25,,,,,,,,,,,,,,,,,,,,,09.2,07.2,05.7"),
+		segment: 5, errMsg: "must be an integer but was \"x\""},
+	"Bad VDOP in Long Form": {
+		input:   withChecks("GPGSA,A,3,23,13,07,25,,,,,,,,,,,,,,,,,,,,,09.2,07.2,-1"),
+		segment: 29, errMsg: "must be at least 0 but was \"-1\""},
 	"SystemID of Two Digits": {input: withChecks(baseBody + ",10"), segment: 18,
 		errMsg: "must be a hexadecimal digit but was \"10\""},
 	"Too Few Segments": {input: withChecks("GPGSA,A,3,03,22,06,19,11,14,32,01,28,18,,,1.8,0.8"), segment: 17,
@@ -261,24 +317,27 @@ func checkInvariants(t *testing.T, g *GSA) {
 		t.Errorf("invalid Talker %q", g.Talker)
 	}
 
-	if (g.SelectionMode != 0 && !g.SelectionMode.IsASelectionMode()) || (g.FixMode != 0 && !g.FixMode.IsAFixMode()) {
-		t.Errorf("invalid SelectionMode %d or FixMode %d", g.SelectionMode, g.FixMode)
-	}
+	nmeatest.CheckEnum(t, "SelectionMode", g.SelectionMode)
+	nmeatest.CheckEnum(t, "FixMode", g.FixMode)
 
 	if !validPRNs(g.PRNs) {
 		t.Errorf("invalid PRNs %#v", g.PRNs)
+	}
+
+	if len(g.PRNs) > 12 && g.SystemID.Valid {
+		t.Errorf("%d PRNs (the long form) with a SystemID %v", len(g.PRNs), g.SystemID)
 	}
 
 	inf := math.Inf(1)
 	nmeatest.CheckRange(t, "PDOP", g.PDOP, 0, inf)
 	nmeatest.CheckRange(t, "HDOP", g.HDOP, 0, inf)
 	nmeatest.CheckRange(t, "VDOP", g.VDOP, 0, inf)
-	nmeatest.CheckRange(t, "SystemID", g.SystemID, 1, 15)
+	nmeatest.CheckRange(t, "SystemID", g.SystemID, 0, 15)
 }
 
 // validPRNs reports whether ids is nil or holds 1 to 12 IDs, each at least 1.
 func validPRNs(ids []int) bool {
-	if ids != nil && (len(ids) == 0 || len(ids) > 12) {
+	if ids != nil && len(ids) == 0 {
 		return false
 	}
 

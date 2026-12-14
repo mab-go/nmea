@@ -41,6 +41,60 @@ var compareLineData = []struct {
 			"segments, but only 2 segments remain", theirs: "ok"}},
 		explanation: "KD2",
 	},
+	{
+		name:         "magnetic variation 999.9 is KD3",
+		input:        "$GPRMC,113938.50,A,3842.86006889,N,11705.43645510,W,0.011,46.405,231122,999.9000,E,D*2E",
+		sentenceType: "RMC",
+		diffs:        []diff{{field: "MagneticVariation", mine: "absent", theirs: "999.9"}},
+		explanation:  "KD3",
+	},
+	{
+		name:         "GSA with 24 PRN slots is KD4",
+		input:        "$GPGSA,A,3,23,13,07,25,,,,,,,,,,,,,,,,,,,,,09.2,07.2,05.7*0D",
+		sentenceType: "GSA",
+		diffs: []diff{{field: "PDOP", mine: "9.2", theirs: "0"}, {field: "HDOP", mine: "7.2", theirs: "0"},
+			{field: "VDOP", mine: "5.7", theirs: "0"}},
+		explanation: "KD4",
+	},
+	{
+		name:         "GSA with 24 PRN slots and 15 satellites is KD4",
+		input:        "$GPGSA,A,3,01,02,03,04,05,06,07,08,09,10,11,12,13,14,15,,,,,,,,,,1.0,2.0,3.0*32",
+		sentenceType: "GSA",
+		diffs: []diff{{field: "PRNs", mine: `"1 2 3 4 5 6 7 8 9 10 11 12 13 14 15"`,
+			theirs: `"1 2 3 4 5 6 7 8 9 10 11 12"`}, {field: "PDOP", mine: "1", theirs: "13"},
+			{field: "HDOP", mine: "2", theirs: "14"}, {field: "VDOP", mine: "3", theirs: "15"}},
+		explanation: "KD4",
+	},
+	{
+		name:         "RMC with a single magnetic variation element is KD5",
+		input:        "$GPRMC,130711.00,A,5012.790800,N,00806.879600,W,0.5,3.0,010611,,A*6A",
+		sentenceType: "RMC",
+		diffs:        []diff{{field: "(parse)", mine: "ok", theirs: "error: nmea: GPRMC invalid direction: A"}},
+		explanation:  "KD5",
+	},
+	{
+		name:         "GGA without element 14 is KD6",
+		input:        "$GPGGA,130711,5012.790800,N,00806.879600,W,2,,,,,,,*6A",
+		sentenceType: "GGA",
+		diffs: []diff{{field: "(parse)", mine: "ok",
+			theirs: "error: nmea: GPGGA invalid dgps id: index out of range"}},
+		explanation: "KD6",
+	},
+	{
+		name:         "GSA with a decimal element 18 is KD7",
+		input:        "$GPGSA,A,3,25,32,,,,,,,,,,,5.1,1.3,4.9,3.3*3D",
+		sentenceType: "GSA",
+		diffs:        []diff{{field: "(parse)", mine: "ok", theirs: "error: nmea: GPGSA invalid system ID: 3.3"}},
+		explanation:  "KD7",
+	},
+	{
+		name:         "GSV block without an ID is KD8",
+		input:        "$GLGSV,2,2,08,81,11,130,17,68,38,195,16,70,10,331,,,56,279,,1*7A",
+		sentenceType: "GSV",
+		diffs: []diff{{field: "Satellites", mine: `"81/11/130/17 68/38/195/16 70/10/331/0"`,
+			theirs: `"81/11/130/17 68/38/195/16 70/10/331/0 0/56/279/0"`}},
+		explanation: "KD8",
+	},
 	{name: "unsupported type is skipped", input: "$GPTXT,01,01,02,ANTSTATUS=OK*3B"},
 	{name: "both fail is skipped", input: "$GPGGA,garbage*00"},
 	{
@@ -51,11 +105,11 @@ var compareLineData = []struct {
 		explanation:  "KD1",
 	},
 	{
-		name:         "60 minutes is an unexplained difference",
-		input:        "$GPGGA,123519,4860.000,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*4D",
+		name:         "over 60 minutes is an unexplained difference",
+		input:        "$GPGGA,123519,4860.500,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*48",
 		sentenceType: "GGA",
-		diffs: []diff{{field: "(parse)", mine: "error: sentence segment [2] must have fewer than 60 minutes " +
-			"but was \"4860.000\"", theirs: "ok"}},
+		diffs: []diff{{field: "(parse)", mine: "error: sentence segment [2] must have at most 60 minutes " +
+			"but was \"4860.500\"", theirs: "ok"}},
 	},
 }
 
@@ -68,7 +122,7 @@ func TestCompareLine(t *testing.T) {
 			}
 
 			for _, d := range diffs {
-				if id := explain(sentenceType, d); id != tt.explanation {
+				if id := explain(sentenceType, tt.input, d); id != tt.explanation {
 					t.Errorf("explain(%+v) = %q, want %q", d, id, tt.explanation)
 				}
 			}
@@ -121,7 +175,7 @@ func TestRun(t *testing.T) {
 		{pos: "a:4", text: "$GNRMC,091232.000,A,4813.0535,N,00824.8697,E,0.00,0.00,101015,,,A,V*06"},
 		{pos: "a:5", text: "$GPVTG,309.62,T,309.65,M,0.000,N,0.000,K,D*21"},
 		{pos: "a:6", text: "$GPGSV,3,3,12,2,40,16,00,090,*72"},
-		{pos: "a:7", text: "$GPGGA,123519,4860.000,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*4D"},
+		{pos: "a:7", text: "$GPGGA,123519,4860.500,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*48"},
 	}
 	if n := run(lines[:6], true); n != 0 {
 		t.Errorf("expected no unexplained differences but got %d", n)
@@ -133,5 +187,31 @@ func TestRun(t *testing.T) {
 
 	if n := run(lines[:1], false); n != len(comparers)-1 { // only GGA lines compared
 		t.Errorf("expected %d unexplained differences for the missing types but got %d", len(comparers)-1, n)
+	}
+}
+
+func TestExplain_narrow(t *testing.T) {
+	tests := map[string]struct {
+		sentenceType, input string
+		d                   diff
+	}{
+		"VTG has no rules":           {"VTG", "$GPVTG,,T,,M,,N,,K*4E", diff{field: "(parse)", mine: "ok", theirs: "error"}},
+		"GGA error of another kind":  {"GGA", "$GPGGA,1,,,,,2,,,,,,,*00", diff{field: "(parse)", mine: "ok", theirs: "error: x"}},
+		"GSA DOP with 18 segments":   {"GSA", "$GPGSA,A,3,,,,,,,,,,,,,1,1,1*00", diff{field: "PDOP", mine: "1", theirs: "0"}},
+		"GSA integer element 18":     {"GSA", "$GPGSA,A,3,,,,,,,,,,,,,1,1,1,3*00", diff{field: "(parse)", mine: "ok", theirs: "invalid system ID: 3"}},
+		"GSV other satellites":       {"GSV", "$GPGSV,1,1,01*00", diff{field: "Satellites", mine: `"1/0/0/0"`, theirs: `"2/0/0/0"`}},
+		"GSV unquoted satellites":    {"GSV", "$GPGSV,1,1,01*00", diff{field: "Satellites", mine: "1/0/0/0", theirs: "1/0/0/0 0/1/1/1"}},
+		"RMC variation within range": {"RMC", "$GPRMC*00", diff{field: "MagneticVariation", mine: "absent", theirs: "15.5"}},
+		"RMC direction with 13 segments": {"RMC", "$GPRMC,1,A,,,,,,,,,0,A,A*00",
+			diff{field: "(parse)", mine: "ok", theirs: "error: nmea: GPRMC invalid direction: A"}},
+		"Unframed line": {"RMC", "GPRMC,1,A,,,,,,,,,0,A*00",
+			diff{field: "(parse)", mine: "ok", theirs: "error: nmea: GPRMC invalid direction: A"}},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			if id := explain(tt.sentenceType, tt.input, tt.d); id != "" {
+				t.Errorf("explain(%q, %q, %+v) = %q, want \"\"", tt.sentenceType, tt.input, tt.d, id)
+			}
+		})
 	}
 }
