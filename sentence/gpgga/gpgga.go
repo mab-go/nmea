@@ -7,6 +7,10 @@ import (
 )
 
 // GPGGA represents an NMEA sentence of type "GPGGA".
+//
+// Receivers leave most fields empty until they have a fix (FixQuality is then InvalidFixQuality).
+// An empty numeric field is reported as 0, an empty enum field as its zero value (e.g.
+// NorthSouth(0), which matches no named constant), and an empty unit-of-measure field as "".
 type GPGGA struct {
 	// FixTime is the time at which the GPS fix was acquired (typically UTC). It is element [1] of
 	// a GPGGA sentence. An empty time field yields a zero [sentence.NMEATime] without error. Wire
@@ -50,16 +54,17 @@ type GPGGA struct {
 	// specified by the AltitudeUOM field. It is element [9] of a GPGGA sentence.
 	Altitude float32
 
-	// AltitudeUOM is the unit of measure in which Altitude is expressed. It should always be "M"
-	// (meters). It is element [10] of a GPGGA sentence.
+	// AltitudeUOM is the unit of measure in which Altitude is expressed. It is always "M" (meters),
+	// or "" if the sentence does not report an altitude. It is element [10] of a GPGGA sentence.
 	AltitudeUOM string
 
 	// GeoidHeight is the height of the geoid above or below the WGS84 ellipsoid. Its unit of
 	// measure is specified by the GeoidHeightUOM field. It is element [11] of a GPGGA sentence.
 	GeoidHeight float32
 
-	// GeoidHeightUOM is the unit of measure in which GeoidHeight is expressed. It should always be
-	// "M" (meters). It is element [12] of a GPGGA sentence.
+	// GeoidHeightUOM is the unit of measure in which GeoidHeight is expressed. It is always "M"
+	// (meters), or "" if the sentence does not report a geoid height. It is element [12] of a GPGGA
+	// sentence.
 	GeoidHeightUOM string
 
 	// DGPSUpdateAge is the age (in seconds) since the last update from a differential GPS reference
@@ -85,14 +90,16 @@ func (g GPGGA) GetSentenceType() string {
 var _ sentence.NMEASentence = GPGGA{}
 
 // Parse parses a GPGGA sentence string and returns a pointer to a GPGGA struct (or an error if
-// the sentence is invalid).
+// the sentence is invalid). A trailing line terminator is ignored. See [sentence.ErrMalformedSentence],
+// [sentence.ErrChecksumMismatch], [sentence.ErrUnexpectedType], and [sentence.ParsingError] for the
+// errors it can return.
 func Parse(s string) (*GPGGA, error) {
 	segments := &SegmentParser{}
 	if err := segments.Parse(s); err != nil {
 		return nil, err
 	}
 
-	_ = segments.RequireString(0, "GPGGA") // Verify sentence type
+	segments.RequireType("GPGGA")
 	gpgga := &GPGGA{
 		FixTime:        segments.AsNMEATime(1),
 		Latitude:       segments.AsFloat64(2),
@@ -103,9 +110,9 @@ func Parse(s string) (*GPGGA, error) {
 		SatCount:       segments.AsInt8(7),
 		HDOP:           segments.AsFloat32(8),
 		Altitude:       segments.AsFloat32(9),
-		AltitudeUOM:    segments.RequireString(10, "M"),
+		AltitudeUOM:    segments.RequireStringOrEmpty(10, "M"),
 		GeoidHeight:    segments.AsFloat32(11),
-		GeoidHeightUOM: segments.RequireString(12, "M"),
+		GeoidHeightUOM: segments.RequireStringOrEmpty(12, "M"),
 		DGPSUpdateAge:  segments.AsFloat32(13),
 		DGPSStationID:  segments.AsInt16(14),
 	}

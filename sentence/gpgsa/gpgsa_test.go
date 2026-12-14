@@ -1,8 +1,11 @@
 package gpgsa
 
 import (
+	"errors"
 	"fmt"
 	"testing"
+
+	"github.com/mab-go/nmea/sentence"
 )
 
 type testVec struct {
@@ -19,7 +22,7 @@ var goodTestData = map[string]testVec{
 		expected: GPGSA{
 			SelectionMode: AutomaticSelectionMode,
 			FixMode:       Fix3D,
-			PRNs:          [12]int8{3, 22, 6, 19, 11, 14, 32, 1, 28, 18, 0, 0},
+			PRNs:          [12]int16{3, 22, 6, 19, 11, 14, 32, 1, 28, 18, 0, 0},
 			PDOP:          1.8,
 			HDOP:          0.8,
 			VDOP:          1.6,
@@ -32,7 +35,7 @@ var goodTestData = map[string]testVec{
 		expected: GPGSA{
 			SelectionMode: AutomaticSelectionMode,
 			FixMode:       Fix3D,
-			PRNs:          [12]int8{3, 22, 6, 19, 14, 32, 28, 18, 0, 0, 0, 0},
+			PRNs:          [12]int16{3, 22, 6, 19, 14, 32, 28, 18, 0, 0, 0, 0},
 			PDOP:          2.1,
 			HDOP:          1.0,
 			VDOP:          1.8,
@@ -45,7 +48,7 @@ var goodTestData = map[string]testVec{
 		expected: GPGSA{
 			SelectionMode: AutomaticSelectionMode,
 			FixMode:       Fix2D,
-			PRNs:          [12]int8{3, 32, 18, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+			PRNs:          [12]int16{3, 32, 18, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 			PDOP:          3.1,
 			HDOP:          2.9,
 			VDOP:          1.0,
@@ -59,7 +62,7 @@ var goodTestData = map[string]testVec{
 		expected: GPGSA{
 			SelectionMode: AutomaticSelectionMode,
 			FixMode:       Fix2D,
-			PRNs:          [12]int8{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+			PRNs:          [12]int16{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 			PDOP:          50.0,
 			HDOP:          50.0,
 			VDOP:          50.0,
@@ -72,7 +75,7 @@ var goodTestData = map[string]testVec{
 		expected: GPGSA{
 			SelectionMode: AutomaticSelectionMode,
 			FixMode:       Fix2D,
-			PRNs:          [12]int8{3, 6, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+			PRNs:          [12]int16{3, 6, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 			PDOP:          50.0,
 			HDOP:          50.0,
 			VDOP:          1.0,
@@ -84,7 +87,7 @@ var goodTestData = map[string]testVec{
 		expected: GPGSA{
 			SelectionMode: ManualSelectionMode,
 			FixMode:       Fix3D,
-			PRNs:          [12]int8{3, 22, 6, 19, 11, 14, 32, 1, 28, 18, 0, 0},
+			PRNs:          [12]int16{3, 22, 6, 19, 11, 14, 32, 1, 28, 18, 0, 0},
 			PDOP:          1.8,
 			HDOP:          0.8,
 			VDOP:          1.6,
@@ -96,7 +99,7 @@ var goodTestData = map[string]testVec{
 		expected: GPGSA{
 			SelectionMode: AutomaticSelectionMode,
 			FixMode:       NoFix,
-			PRNs:          [12]int8{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+			PRNs:          [12]int16{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 			PDOP:          99.9,
 			HDOP:          99.9,
 			VDOP:          99.9,
@@ -108,10 +111,53 @@ var goodTestData = map[string]testVec{
 		expected: GPGSA{
 			SelectionMode: AutomaticSelectionMode,
 			FixMode:       Fix3D,
-			PRNs:          [12]int8{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12},
+			PRNs:          [12]int16{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12},
 			PDOP:          2.5,
 			HDOP:          1.5,
 			VDOP:          2.0,
+		},
+	},
+	// Source: u-blox receivers before the first fix
+	"u-blox [no fix]": {
+		input: "$GPGSA,A,1,,,,,,,,,,,,,99.99,99.99,99.99*30",
+		expected: GPGSA{
+			SelectionMode: AutomaticSelectionMode,
+			FixMode:       NoFix,
+			PDOP:          99.99,
+			HDOP:          99.99,
+			VDOP:          99.99,
+		},
+	},
+	// Scenario: no fix, DOP fields left empty
+	"No fix [empty DOP]": {
+		input: "$GPGSA,A,1,,,,,,,,,,,,,,,*1E",
+		expected: GPGSA{
+			SelectionMode: AutomaticSelectionMode,
+			FixMode:       NoFix,
+		},
+	},
+	// Scenario: an SBAS satellite (WAAS PRN 135) whose ID does not fit in an int8
+	"SBAS PRN above 127": {
+		input: "$GPGSA,A,3,04,05,09,12,24,135,,,,,,,2.5,1.3,2.1*0E",
+		expected: GPGSA{
+			SelectionMode: AutomaticSelectionMode,
+			FixMode:       Fix3D,
+			PRNs:          [12]int16{4, 5, 9, 12, 24, 135, 0, 0, 0, 0, 0, 0},
+			PDOP:          2.5,
+			HDOP:          1.3,
+			VDOP:          2.1,
+		},
+	},
+	// Scenario: NMEA 4.10 appends a system ID field ([18]), which is ignored
+	"NMEA 4.10 [system ID]": {
+		input: "$GPGSA,A,3,13,15,18,20,23,24,29,,,,,,1.32,0.68,1.13,1*13",
+		expected: GPGSA{
+			SelectionMode: AutomaticSelectionMode,
+			FixMode:       Fix3D,
+			PRNs:          [12]int16{13, 15, 18, 20, 23, 24, 29, 0, 0, 0, 0, 0},
+			PDOP:          1.32,
+			HDOP:          0.68,
+			VDOP:          1.13,
 		},
 	},
 }
@@ -119,7 +165,7 @@ var goodTestData = map[string]testVec{
 var badTestData = map[string]testVec{
 	"Bad SentenceType": {
 		input:  "$GAAAA,A,3,03,22,06,19,11,14,32,01,28,18,,,1.8,0.8,1.6*3A",
-		errMsg: "sentence segment [0] must be \"GPGSA\" (case insensitive) but was \"GAAAA\"",
+		errMsg: "sentence segment [0] must be \"GPGSA\" (case insensitive) but was \"GAAAA\": unexpected sentence type",
 	},
 	"Bad SelectionMode": {
 		input:  "$GPGSA,bad_SelectionMode,3,03,22,06,19,11,14,32,01,28,18,,,1.8,0.8,1.6*25",
@@ -139,7 +185,7 @@ var badTestData = map[string]testVec{
 	},
 	"Bad PRN": {
 		input:  "$GPGSA,A,3,bad_PRN,22,06,19,11,14,32,01,28,18,,,1.8,0.8,1.6*48",
-		errMsg: "sentence segment [3] must be parsable as an int8 but was \"bad_PRN\"",
+		errMsg: "sentence segment [3] must be parsable as an int16 but was \"bad_PRN\"",
 	},
 	"Bad PDOP": {
 		input:  "$GPGSA,A,3,03,22,06,19,11,14,32,01,28,18,,,bad_PDOP,0.8,1.6*2B",
@@ -191,7 +237,7 @@ func TestParse_invalidChecksum(t *testing.T) {
 		t.Errorf("result should have been <nil> but was %v", gpgsa)
 	}
 
-	expected := "calculated checksum value \"3F\" does not match sentence-specified value of \"00\""
+	expected := "checksum mismatch: calculated checksum value \"3F\" does not match sentence-specified value of \"00\""
 	if err.Error() != expected {
 		t.Errorf("error message should have been '%v' but was '%v'", expected, err.Error())
 	}
@@ -220,6 +266,51 @@ func TestGPGSA_GetSentenceType(t *testing.T) {
 	gpgsa := &GPGSA{}
 	if st := gpgsa.GetSentenceType(); st != "GPGSA" {
 		t.Errorf("GetSentenceType() should have returned \"GPGSA\" but returned \"%v\"", st)
+	}
+}
+
+func TestParse_errorKinds(t *testing.T) {
+	tests := map[string]struct {
+		input string
+		want  error
+	}{
+		"Checksum Mismatch":       {input: "$GPGSA,A,3,03,22,06,19,11,14,32,01,28,18,,,1.8,0.8,1.6*00", want: sentence.ErrChecksumMismatch},
+		"Missing Start Delimiter": {input: "GPGSA,A,3,03,22,06,19,11,14,32,01,28,18,,,1.8,0.8,1.6*3F", want: sentence.ErrMalformedSentence},
+		"Missing Checksum":        {input: "$GPGSA,A,3,03,22,06,19,11,14,32,01,28,18,,,1.8,0.8,1.6", want: sentence.ErrMalformedSentence},
+		"Unexpected Type":         {input: "$GPGGA,174800.864,4002.741,N,07618.550,W,1,12,1.0,0.0,M,0.0,M,,*70", want: sentence.ErrUnexpectedType},
+	}
+	for title, tt := range tests {
+		t.Run(title, func(t *testing.T) {
+			result, err := Parse(tt.input)
+			if result != nil {
+				t.Errorf("result should have been <nil> but was %v", result)
+			}
+			if !errors.Is(err, tt.want) {
+				t.Errorf("errors.Is(%v, %v) should have been true", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestParse_badSegmentsAreParsingErrors(t *testing.T) {
+	for title, vec := range badTestData {
+		t.Run(title, func(t *testing.T) {
+			_, err := Parse(vec.input)
+			var pe *sentence.ParsingError
+			if !errors.As(err, &pe) {
+				t.Fatalf("error should have been a *sentence.ParsingError but was %T (%v)", err, err)
+			}
+		})
+	}
+}
+
+func TestParse_lineTerminators(t *testing.T) {
+	for _, term := range []string{"\r\n", "\n"} {
+		t.Run(fmt.Sprintf("%q", term), func(t *testing.T) {
+			if _, err := Parse("$GPGSA,A,3,03,22,06,19,11,14,32,01,28,18,,,1.8,0.8,1.6*3F" + term); err != nil {
+				t.Errorf("parsing a sentence ending in %q failed: %v", term, err)
+			}
+		})
 	}
 }
 

@@ -85,10 +85,15 @@ func Parse(s string) (*<TYPE>, error) {
         return nil, err
     }
 
-    _ = segments.RequireString(0, "<TYPE>")
+    segments.RequireType("<TYPE>")
     result := &<TYPE>{
         FieldName: segments.AsFieldType(1),
+        UnitField: segments.RequireStringOrEmpty(2, "M"), // fixed unit, empty when value absent
         // ...
+    }
+
+    if segments.SegmentCount() > 9 { // optional trailing field added in a later NMEA version
+        result.NewerField = segments.AsFieldType(9)
     }
 
     if err := segments.Err(); err != nil {
@@ -118,38 +123,21 @@ Run `make generate` after creating or modifying `enum.go` to regenerate `enum_ge
 
 ### `parser.go`
 
-Embed `sentence.SegmentParser` and add one method per enum field:
+Embed `sentence.SegmentParser` and add one method per enum field. Each method delegates to the
+generic `sentence.AsEnum`; do **not** add an `err` field or override `Err()` — all errors must be
+recorded in the embedded parser so that the first error wins.
 
 ```go
 package <TYPE>
 
-import (
-    "fmt"
-    "github.com/mab-go/nmea/sentence"
-)
+import "github.com/mab-go/nmea/sentence"
 
 type SegmentParser struct {
     sentence.SegmentParser
-    err error
-}
-
-func (p *SegmentParser) Err() error {
-    if err := p.SegmentParser.Err(); err != nil {
-        return err
-    }
-    return p.err
 }
 
 func (p *SegmentParser) AsMyEnum(i int8) MyEnum {
-    val, err := MyEnumString(p.AsString(i))
-    if err != nil {
-        p.err = &sentence.ParsingError{
-            Segment: i,
-            Message: fmt.Sprintf("must be parsable as a MyEnum but was %q", p.AsString(i)),
-        }
-        return MyEnum(0)
-    }
-    return val
+    return sentence.AsEnum(&p.SegmentParser, i, "a MyEnum", MyEnumString)
 }
 ```
 
@@ -157,9 +145,13 @@ func (p *SegmentParser) AsMyEnum(i int8) MyEnum {
 
 Use inline Go test data (maps, not YAML) — see `gpgga/gpgga_test.go` for the exact pattern:
 
-- `goodTestData` — map of title → `testVec{input, expected, ""}` covering real device samples
+- `goodTestData` — map of title → `testVec{input, expected, ""}` covering real device samples,
+  including the no-fix form receivers emit before acquiring a fix (empty fields) and any older or
+  newer NMEA-version variants (missing or extra trailing fields)
 - `badTestData` — map of title → `testVec{input, zero-value, errMsg}` with one bad field per case
 - `TestParse_goodData`, `TestParse_badSegments`, `TestParse_invalidChecksum`, `TestGetSentenceType`
+- `TestParse_errorKinds` (`errors.Is` against each `sentence.Err*` sentinel),
+  `TestParse_badSegmentsAreParsingErrors`, and `TestParse_lineTerminators`
 - `ExampleParse` with `// Output:` comment
 
 The `testhelp` package is **not** used by sentence sub-package tests — it is only used by the `sentence` package's own tests.
@@ -168,13 +160,34 @@ The `testhelp` package is **not** used by sentence sub-package tests — it is o
 
 ## SegmentParser Error Pattern
 
-`sentence.SegmentParser` accumulates the first error; all subsequent `As*`/`Require*` calls no-op. Each sentence sub-package's `SegmentParser` embeds it and adds its own `err` field for enum parsing errors. The combined `Err()` method checks both. Always call `segments.Err()` at the end of `Parse()` before returning the struct.
+`sentence.SegmentParser` records the **first** error; every later `As*`/`Require*`/`AsEnum` call
+returns the zero value and leaves it unchanged. `Parse` resets all state, and a framing or checksum
+failure is both returned and recorded. Accessors never panic, including on negative or too-large
+indexes. Always call `segments.Err()` at the end of `Parse()` before returning the struct.
 
----
+Error kinds (callers rely on these, so keep them stable):
+
+| Condition | Error |
+|---|---|
+| Not framed as `$…*hh` (no `$`, no checksum, non-hex checksum) | wraps `sentence.ErrMalformedSentence` |
+| Checksum mismatch | wraps `sentence.ErrChecksumMismatch` |
+| Segment [0] is the wrong sentence type (`RequireType`) | `*sentence.ParsingError` wrapping `sentence.ErrUnexpectedType` |
+| Any other bad or missing segment | `*sentence.ParsingError`; `Err` holds the cause when useful (e.g. `strconv.ErrRange`, NMEATime range errors) |
+
+Input rules:
+
+- A trailing `\r\n` / `\n` is ignored; anything else after the checksum is malformed.
+- Empty segments mean "not available" and yield zero values without error (enums: the zero value,
+  which no named constant uses; units via `RequireStringOrEmpty`: `""`). Use `RequireString` only
+  for segments that may never be empty.
+- Numeric segments must be plain decimals: `NaN`, `Inf`, exponents and hex are rejected.
+- Too few segments is an error; extra trailing segments are ignored. Fields added in later NMEA
+  versions are read conditionally via `SegmentCount()`.
 
 ## Enum Pattern
 
-- All enums use `iota + 1` — zero is never a valid enum value.
+- All enums are `int`-based and use `iota + 1` — zero is never a valid enum value; it means the
+  field was empty (not present).
 - Line comments on each constant (e.g., `// N`) are the string representations used by `enumer`.
 - Generated file is always named `enum_gen.go` and is committed, not gitignored.
 - `enumer` flags: `-text -linecomment -transform=first-upper`; list all types in a single `-type=A,B,C` flag.

@@ -131,6 +131,13 @@ var invalidNMEATimeInputs = []string{
 	"12ab34",
 	"176099.000",
 	"174800.-50",
+	"+15900",
+	"-15900",
+	"12+500",
+	"1748+5",
+	"174800.+50",
+	"174800.123xyz",
+	"174800.1234x",
 }
 
 func TestParseNMEATime_invalidInputs(t *testing.T) {
@@ -152,7 +159,10 @@ func TestParseNMEATime_invalidInputs_errorMessages(t *testing.T) {
 		{input: "ab4812", want: "invalid hour"},
 		{input: "12ab34", want: "invalid minute"},
 		{input: "176099.000", want: "minute 60 out of range [0, 59]"},
-		{input: "174800.-50", want: "millisecond -50 out of range [0, 999]"},
+		{input: "174800.-50", want: "invalid fractional seconds"},
+		{input: "+15900", want: "invalid hour"},
+		{input: "1748+5", want: "invalid second"},
+		{input: "174800.123xyz", want: "invalid fractional seconds"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {
@@ -214,7 +224,8 @@ func TestSegmentParser_AsNMEATime_errors(t *testing.T) {
 		if p.Err() == nil {
 			t.Error("expected an error for unparsable value but got nil")
 		}
-		expectedMsg := "sentence segment [1] must be parsable as an NMEATime but was \"bad_time\""
+		expectedMsg := "sentence segment [1] must be parsable as an NMEATime but was \"bad_time\": " +
+			"integer part must be 4 to 6 digits"
 		if p.Err().Error() != expectedMsg {
 			t.Errorf("expected error %q but got %q", expectedMsg, p.Err().Error())
 		}
