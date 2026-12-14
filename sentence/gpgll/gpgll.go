@@ -8,6 +8,10 @@ import (
 
 // GPGLL represents an NMEA input of type "$GPGLL". It contains a position fix location (latitude
 // and longitude), the time of the position fix, and the fix status.
+//
+// Receivers leave the position fields empty until they have a fix (DataStatus is then
+// InvalidDataStatus). An empty numeric field is reported as 0 and an empty enum field as its zero
+// value (e.g. NorthSouth(0), which matches no named constant).
 type GPGLL struct {
 	// Latitude is the "latitude" component of a GPS fix. The format is (d)ddmm.mmmmmmm. For
 	// example, the value 5106.7198674 represents a latitude value of 51° 6.7198674'. It is element
@@ -37,7 +41,8 @@ type GPGLL struct {
 	DataStatus DataStatus
 
 	// Mode indicates the operating mode of a positioning system. It is element [7] of a GPGLL
-	// input.
+	// input. The field was added in NMEA 2.3; it is Mode(0) for sentences from older receivers,
+	// which omit it.
 	Mode Mode
 }
 
@@ -51,14 +56,17 @@ func (g GPGLL) GetSentenceType() string {
 var _ sentence.NMEASentence = GPGLL{}
 
 // Parse parses a GPGLL input string and returns a pointer to a GPGLL struct (or an error if the
-// input is invalid).
+// input is invalid). Both NMEA 2.3+ sentences (with a Mode field) and earlier sentences (without
+// one) are accepted. A trailing line terminator is ignored. See [sentence.ErrMalformedSentence],
+// [sentence.ErrChecksumMismatch], [sentence.ErrUnexpectedType], and [sentence.ParsingError] for the
+// errors it can return.
 func Parse(s string) (*GPGLL, error) {
 	segments := &SegmentParser{}
 	if err := segments.Parse(s); err != nil {
 		return nil, err
 	}
 
-	_ = segments.RequireString(0, "GPGLL") // Verify input type
+	segments.RequireType("GPGLL")
 	gpgll := &GPGLL{
 		Latitude:   segments.AsFloat64(1),
 		NorthSouth: segments.AsNorthSouth(2),
@@ -66,7 +74,10 @@ func Parse(s string) (*GPGLL, error) {
 		EastWest:   segments.AsEastWest(4),
 		FixTime:    segments.AsNMEATime(5),
 		DataStatus: segments.AsDataStatus(6),
-		Mode:       segments.AsMode(7),
+	}
+
+	if segments.SegmentCount() > 7 { // Mode was added in NMEA 2.3
+		gpgll.Mode = segments.AsMode(7)
 	}
 
 	if err := segments.Err(); err != nil {

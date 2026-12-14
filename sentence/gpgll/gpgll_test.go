@@ -1,6 +1,7 @@
 package gpgll
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 
@@ -75,12 +76,41 @@ var goodTestData = map[string]testVec{
 			Mode:       AutonomousMode,
 		},
 	},
+	// Source: u-blox receivers before the first fix
+	"u-blox [no fix]": {
+		input: "$GPGLL,,,,,,V,N*64",
+		expected: GPGLL{
+			DataStatus: InvalidDataStatus,
+			Mode:       InvalidMode,
+		},
+	},
+	// Scenario: u-blox output format once time is known but before a position fix
+	"u-blox format [no fix, time known]": {
+		input: "$GPGLL,,,,,092725.00,V,N*41",
+		expected: GPGLL{
+			FixTime:    sentence.NMEATime{Hour: 9, Minute: 27, Second: 25},
+			DataStatus: InvalidDataStatus,
+			Mode:       InvalidMode,
+		},
+	},
+	// Classic NMEA 2.0 example: the Mode field (added in NMEA 2.3) is absent
+	"NMEA 2.0 [no Mode field]": {
+		input: "$GPGLL,4916.45,N,12311.12,W,225444,A*31",
+		expected: GPGLL{
+			Latitude:   4916.45,
+			NorthSouth: North,
+			Longitude:  12311.12,
+			EastWest:   West,
+			FixTime:    sentence.NMEATime{Hour: 22, Minute: 54, Second: 44},
+			DataStatus: ValidDataStatus,
+		},
+	},
 }
 
 var badTestData = map[string]testVec{
 	"Bad SentenceType": {
 		input:  "$GPFOO,3723.2475,N,12158.3416,W,161229.487,A,A*40",
-		errMsg: "sentence segment [0] must be \"GPGLL\" (case insensitive) but was \"GPFOO\"",
+		errMsg: "sentence segment [0] must be \"GPGLL\" (case insensitive) but was \"GPFOO\": unexpected sentence type",
 	},
 	"Bad Latitude": {
 		input:  "$GPGLL,bad_Latitude,N,12158.3416,W,161229.487,A,A*66",
@@ -100,7 +130,7 @@ var badTestData = map[string]testVec{
 	},
 	"Bad FixTime": {
 		input:  "$GPGLL,3723.2475,N,12158.3416,W,bad_FixTime,A,A*01",
-		errMsg: "sentence segment [5] must be parsable as an NMEATime but was \"bad_FixTime\"",
+		errMsg: "sentence segment [5] must be parsable as an NMEATime but was \"bad_FixTime\": integer part must be 4 to 6 digits",
 	},
 	"Bad DataStatus": {
 		input:  "$GPGLL,3723.2475,N,12158.3416,W,161229.487,bad_DataStatus,A*3C",
@@ -149,7 +179,7 @@ func TestParse_invalidChecksum(t *testing.T) {
 		t.Errorf("Parse result was incorrect, got: %v, want: %v", gpgll, nil)
 	}
 
-	expected := "calculated checksum value \"41\" does not match sentence-specified value of \"FE\""
+	expected := "checksum mismatch: calculated checksum value \"41\" does not match sentence-specified value of \"FE\""
 	if err.Error() != expected {
 		t.Errorf("err.Error() is incorrect, got: %v, want: %v", err.Error(), expected)
 	}
@@ -178,6 +208,60 @@ func TestGPGLL_GetSentenceType(t *testing.T) {
 	gpgll := &GPGLL{}
 	if st := gpgll.GetSentenceType(); st != "GPGLL" {
 		t.Errorf("GetSentenceType() should have returned \"GPGLL\" but returned \"%v\"", st)
+	}
+}
+
+func TestParse_errorKinds(t *testing.T) {
+	tests := map[string]struct {
+		input string
+		want  error
+	}{
+		"Checksum Mismatch":       {input: "$GPGLL,3723.2475,N,12158.3416,W,161229.487,A,A*FE", want: sentence.ErrChecksumMismatch},
+		"Missing Start Delimiter": {input: "GPGLL,3723.2475,N,12158.3416,W,161229.487,A,A*41", want: sentence.ErrMalformedSentence},
+		"Missing Checksum":        {input: "$GPGLL,3723.2475,N,12158.3416,W,161229.487,A,A", want: sentence.ErrMalformedSentence},
+		"Unexpected Type":         {input: "$GPGGA,174800.864,4002.741,N,07618.550,W,1,12,1.0,0.0,M,0.0,M,,*70", want: sentence.ErrUnexpectedType},
+	}
+	for title, tt := range tests {
+		t.Run(title, func(t *testing.T) {
+			result, err := Parse(tt.input)
+			if result != nil {
+				t.Errorf("result should have been <nil> but was %v", result)
+			}
+			if !errors.Is(err, tt.want) {
+				t.Errorf("errors.Is(%v, %v) should have been true", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestParse_badSegmentsAreParsingErrors(t *testing.T) {
+	for title, vec := range badTestData {
+		t.Run(title, func(t *testing.T) {
+			_, err := Parse(vec.input)
+			var pe *sentence.ParsingError
+			if !errors.As(err, &pe) {
+				t.Fatalf("error should have been a *sentence.ParsingError but was %T (%v)", err, err)
+			}
+		})
+	}
+}
+
+func TestParse_lineTerminators(t *testing.T) {
+	for _, term := range []string{"\r\n", "\n"} {
+		t.Run(fmt.Sprintf("%q", term), func(t *testing.T) {
+			if _, err := Parse("$GPGLL,3723.2475,N,12158.3416,W,161229.487,A,A*41" + term); err != nil {
+				t.Errorf("parsing a sentence ending in %q failed: %v", term, err)
+			}
+		})
+	}
+}
+
+func TestParse_truncated(t *testing.T) {
+	// Even NMEA 2.0 sentences have a DataStatus field ([6]); without it the sentence is invalid.
+	_, err := Parse("$GPGLL,4916.45,N,12311.12,W,225444*5C")
+	expected := "sentence segment [6] is out of range (sentence has 6 segments)"
+	if err == nil || err.Error() != expected {
+		t.Errorf("error should have been %q but was %v", expected, err)
 	}
 }
 

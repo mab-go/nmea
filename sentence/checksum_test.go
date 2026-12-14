@@ -1,6 +1,7 @@
 package sentence
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 
@@ -49,7 +50,7 @@ func TestVerifyChecksum_invalidChecksums(t *testing.T) {
 			}
 
 			expectedMsg := fmt.Sprintf(
-				"calculated checksum value \"%s\" does not match sentence-specified value of \"%s\"",
+				"checksum mismatch: calculated checksum value \"%s\" does not match sentence-specified value of \"%s\"",
 				d.ActualChecksum,
 				d.AdvertisedChecksum)
 			if err.Error() != expectedMsg {
@@ -87,5 +88,51 @@ func ExampleVerifyChecksum_invalidSentence() {
 	err := VerifyChecksum("$GPGGA,174800.864,4002.741,N,07618.550,W,1,12,1.0,0.0,M,0.0,M,,*24")
 	fmt.Printf("err == %v", err)
 	// Output:
-	// err == calculated checksum value "70" does not match sentence-specified value of "24"
+	// err == checksum mismatch: calculated checksum value "70" does not match sentence-specified value of "24"
+}
+
+func TestVerifyChecksum_errorKinds(t *testing.T) {
+	tests := map[string]struct {
+		input string
+		want  error // nil means the sentence is valid
+	}{
+		"Valid":                  {input: "$GPGLL,4916.45,N,12311.12,W,225444,A*31"},
+		"Valid, Lowercase Hex":   {input: "$GPGGA,002454,3553.5295,N,13938.6570,E,1,05,2.2,18.3,M,39.0,M,,*7f"},
+		"Valid, CRLF Terminated": {input: "$GPGLL,4916.45,N,12311.12,W,225444,A*31\r\n"},
+		"Valid, LF Terminated":   {input: "$GPGLL,4916.45,N,12311.12,W,225444,A*31\n"},
+		"Valid, Empty Body":      {input: "$*00"},
+		"Empty":                  {input: "", want: ErrMalformedSentence},
+		"Only Terminator":        {input: "\r\n", want: ErrMalformedSentence},
+		"Only Start Delimiter":   {input: "$", want: ErrMalformedSentence},
+		"Non-Hex Checksum":       {input: "$GPGLL,4916.45,N,12311.12,W,225444,A*ZZ", want: ErrMalformedSentence},
+		"Signed Checksum":        {input: "$GPGLL,4916.45,N,12311.12,W,225444,A*+1", want: ErrMalformedSentence},
+		"Two Checksums":          {input: "$GPGLL,4916.45,N,12311.12,W,225444,A*31*31", want: ErrMalformedSentence},
+		"Trailing Space":         {input: "$GPGLL,4916.45,N,12311.12,W,225444,A*31 ", want: ErrMalformedSentence},
+		"Mismatch":               {input: "$GPGLL,4916.45,N,12311.12,W,225444,A*32", want: ErrChecksumMismatch},
+		// The checksum is calculated over bytes, not runes: 0xE9 alone has checksum E9.
+		"Non-ASCII Byte": {input: "$\xe9*E9"},
+	}
+	for title, tt := range tests {
+		t.Run(title, func(t *testing.T) {
+			err := VerifyChecksum(tt.input)
+			if tt.want == nil {
+				if err != nil {
+					t.Errorf("expected no error but got %v", err)
+				}
+
+				return
+			}
+			if !errors.Is(err, tt.want) {
+				t.Errorf("errors.Is(%v, %v) should have been true", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestVerifyChecksum_nonHexMessage(t *testing.T) {
+	err := VerifyChecksum("$GPGLL,4916.45,N,12311.12,W,225444,A*ZZ")
+	expected := "malformed sentence: checksum \"ZZ\" is not a 2-digit hexadecimal number"
+	if err == nil || err.Error() != expected {
+		t.Errorf("error should have been %q but was %v", expected, err)
+	}
 }

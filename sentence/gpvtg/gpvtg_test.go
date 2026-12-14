@@ -130,7 +130,7 @@ func TestParse_invalidChecksum(t *testing.T) {
 		t.Errorf("result should have been <nil> but was %v", gpvtg)
 	}
 
-	expected := "calculated checksum value \"48\" does not match sentence-specified value of \"42\""
+	expected := "checksum mismatch: calculated checksum value \"48\" does not match sentence-specified value of \"42\""
 	if err.Error() != expected {
 		t.Errorf("error message should have been '%v' but was '%v'", expected, err.Error())
 	}

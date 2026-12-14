@@ -62,6 +62,27 @@ NMEA 0183 sentence:
 - **`NMEATime`** — UTC fix time as hour/minute/second/millisecond (no float
   precision loss)
 
+### Errors
+
+Every `Parse` function returns errors you can inspect with `errors.Is` and
+`errors.As`, so a stream reader can decide what to do with each bad line:
+
+```go
+fix, err := gpgga.Parse(line) // a trailing "\r\n" is fine
+switch {
+case errors.Is(err, sentence.ErrMalformedSentence), errors.Is(err, sentence.ErrChecksumMismatch):
+    // Not a valid NMEA sentence (noise, truncation, corruption): skip it.
+case errors.Is(err, sentence.ErrUnexpectedType):
+    // A valid sentence of some other type: route it elsewhere.
+case err != nil:
+    var pe *sentence.ParsingError
+    errors.As(err, &pe) // pe.Segment is the index of the offending field
+}
+```
+
+Fields a receiver leaves empty (e.g. position before it has a fix) parse as
+zero values rather than errors.
+
 ---
 
 ## Development

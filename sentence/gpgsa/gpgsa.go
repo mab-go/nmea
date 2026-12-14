@@ -7,6 +7,10 @@ import (
 )
 
 // GPGSA represents an NMEA sentence of type "GPGSA".
+//
+// An empty numeric field is reported as 0 and an empty enum field as its zero value (e.g.
+// FixMode(0), which matches no named constant). Fields beyond element [17], such as the system ID
+// added in NMEA 4.10, are ignored.
 type GPGSA struct {
 	// SelectionMode indicates whether satellite selection is automatic or manual. It is element [1]
 	// of a GPGSA sentence.
@@ -17,8 +21,9 @@ type GPGSA struct {
 	FixMode FixMode
 
 	// PRNs contains the PRN IDs of the satellites used in the solution. The 12 slots are
-	// fixed-position; unused slots are 0. They are elements [3]–[14] of a GPGSA sentence.
-	PRNs [12]int8
+	// fixed-position; unused slots are 0. They are elements [3]–[14] of a GPGSA sentence. Some
+	// receivers report SBAS and other satellites with IDs above 127 (e.g. WAAS PRN 135), hence int16.
+	PRNs [12]int16
 
 	// PDOP is the position dilution of precision. It is element [15] of a GPGSA sentence.
 	PDOP float32
@@ -40,30 +45,32 @@ func (g GPGSA) GetSentenceType() string {
 var _ sentence.NMEASentence = GPGSA{}
 
 // Parse parses a GPGSA sentence string and returns a pointer to a GPGSA struct (or an error if
-// the sentence is invalid).
+// the sentence is invalid). A trailing line terminator is ignored. See [sentence.ErrMalformedSentence],
+// [sentence.ErrChecksumMismatch], [sentence.ErrUnexpectedType], and [sentence.ParsingError] for the
+// errors it can return.
 func Parse(s string) (*GPGSA, error) {
 	segments := &SegmentParser{}
 	if err := segments.Parse(s); err != nil {
 		return nil, err
 	}
 
-	_ = segments.RequireString(0, "GPGSA") // Verify sentence type
+	segments.RequireType("GPGSA")
 	gpgsa := &GPGSA{
 		SelectionMode: segments.AsSelectionMode(1),
 		FixMode:       segments.AsFixMode(2),
-		PRNs: [12]int8{
-			segments.AsInt8(3),
-			segments.AsInt8(4),
-			segments.AsInt8(5),
-			segments.AsInt8(6),
-			segments.AsInt8(7),
-			segments.AsInt8(8),
-			segments.AsInt8(9),
-			segments.AsInt8(10),
-			segments.AsInt8(11),
-			segments.AsInt8(12),
-			segments.AsInt8(13),
-			segments.AsInt8(14),
+		PRNs: [12]int16{
+			segments.AsInt16(3),
+			segments.AsInt16(4),
+			segments.AsInt16(5),
+			segments.AsInt16(6),
+			segments.AsInt16(7),
+			segments.AsInt16(8),
+			segments.AsInt16(9),
+			segments.AsInt16(10),
+			segments.AsInt16(11),
+			segments.AsInt16(12),
+			segments.AsInt16(13),
+			segments.AsInt16(14),
 		},
 		PDOP: segments.AsFloat32(15),
 		HDOP: segments.AsFloat32(16),

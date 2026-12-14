@@ -1,6 +1,7 @@
 package gpgga
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 
@@ -67,16 +68,33 @@ var goodTestData = map[string]testVec{
 			GeoidHeightUOM: "M",
 		},
 	},
+	// Source: u-blox receivers before the first fix (no time, no position)
+	"u-blox [no fix]": {
+		input: "$GPGGA,,,,,,0,00,99.99,,,,,,*48",
+		expected: GPGGA{
+			FixQuality: InvalidFixQuality,
+			HDOP:       99.99,
+		},
+	},
+	// Scenario: u-blox output format once time is known but before a position fix
+	"u-blox format [no fix, time known]": {
+		input: "$GPGGA,092725.00,,,,,0,00,99.99,,,,,,*6D",
+		expected: GPGGA{
+			FixTime:    sentence.NMEATime{Hour: 9, Minute: 27, Second: 25},
+			FixQuality: InvalidFixQuality,
+			HDOP:       99.99,
+		},
+	},
 }
 
 var badTestData = map[string]testVec{
 	"Bad SentenceType": {
 		input:  "$GAAAA,174800.864,4002.741,N,07618.550,W,1,12,1.0,0.0,M,0.0,M,,*61",
-		errMsg: "sentence segment [0] must be \"GPGGA\" (case insensitive) but was \"GAAAA\"",
+		errMsg: "sentence segment [0] must be \"GPGGA\" (case insensitive) but was \"GAAAA\": unexpected sentence type",
 	},
 	"Bad FixTime": {
 		input:  "$GPGGA,bad_FixTime,4002.741,N,07618.550,W,1,12,1.0,0.0,M,0.0,M,,*34",
-		errMsg: "sentence segment [1] must be parsable as an NMEATime but was \"bad_FixTime\"",
+		errMsg: "sentence segment [1] must be parsable as an NMEATime but was \"bad_FixTime\": integer part must be 4 to 6 digits",
 	},
 	"Bad Latitude": {
 		input:  "$GPGGA,174800.864,bad_Latitude,N,07618.550,W,1,12,1.0,0.0,M,0.0,M,,*62",
@@ -120,7 +138,7 @@ var badTestData = map[string]testVec{
 	},
 	"Bad AltitudeUOM": {
 		input:  "$GPGGA,174800.864,4002.741,N,07618.550,W,1,12,1.0,0.0,bad_AltitudeUOM,0.0,M,,*62",
-		errMsg: "sentence segment [10] must be \"M\" (case insensitive) but was \"bad_AltitudeUOM\"",
+		errMsg: "sentence segment [10] must be \"M\" (case insensitive) or empty but was \"bad_AltitudeUOM\"",
 	},
 	"Bad GeoidHeight": {
 		input:  "$GPGGA,174800.864,4002.741,N,07618.550,W,1,12,1.0,0.0,M,bad_GeoidHeight,M,,*19",
@@ -128,7 +146,7 @@ var badTestData = map[string]testVec{
 	},
 	"Bad GeoidHeightUOM": {
 		input:  "$GPGGA,174800.864,4002.741,N,07618.550,W,1,12,1.0,0.0,M,0.0,bad_GeoidHeightUOM,,*2D",
-		errMsg: "sentence segment [12] must be \"M\" (case insensitive) but was \"bad_GeoidHeightUOM\"",
+		errMsg: "sentence segment [12] must be \"M\" (case insensitive) or empty but was \"bad_GeoidHeightUOM\"",
 	},
 	"Bad DGPSUpdateAge": {
 		input:  "$GPGGA,174800.864,4002.741,N,07618.550,W,1,12,1.0,0.0,M,0.0,M,bad_DGPSUpdateAge,*3A",
@@ -184,7 +202,7 @@ func TestParse_invalidChecksum(t *testing.T) {
 		t.Errorf("result should have been <nil> but was %v", gpgga)
 	}
 
-	expected := "calculated checksum value \"70\" does not match sentence-specified value of \"42\""
+	expected := "checksum mismatch: calculated checksum value \"70\" does not match sentence-specified value of \"42\""
 	if err.Error() != expected {
 		t.Errorf("error message should have been '%v' but was '%v'", expected, err.Error())
 	}
@@ -213,6 +231,82 @@ func TestGPGGA_GetSentenceType(t *testing.T) {
 	gpgga := &GPGGA{}
 	if st := gpgga.GetSentenceType(); st != "GPGGA" {
 		t.Errorf("GetSentenceType() should have returned \"GPGGA\" but returned \"%v\"", st)
+	}
+}
+
+func TestParse_errorKinds(t *testing.T) {
+	tests := map[string]struct {
+		input string
+		want  error
+	}{
+		"Checksum Mismatch":       {input: "$GPGGA,174800.864,4002.741,N,07618.550,W,1,12,1.0,0.0,M,0.0,M,,*42", want: sentence.ErrChecksumMismatch},
+		"Missing Start Delimiter": {input: "GPGGA,174800.864,4002.741,N,07618.550,W,1,12,1.0,0.0,M,0.0,M,,*70", want: sentence.ErrMalformedSentence},
+		"Missing Checksum":        {input: "$GPGGA,174800.864,4002.741,N,07618.550,W,1,12,1.0,0.0,M,0.0,M,,", want: sentence.ErrMalformedSentence},
+		"Unexpected Type":         {input: "$GPGLL,3723.2475,N,12158.3416,W,161229.487,A,A*41", want: sentence.ErrUnexpectedType},
+	}
+	for title, tt := range tests {
+		t.Run(title, func(t *testing.T) {
+			result, err := Parse(tt.input)
+			if result != nil {
+				t.Errorf("result should have been <nil> but was %v", result)
+			}
+			if !errors.Is(err, tt.want) {
+				t.Errorf("errors.Is(%v, %v) should have been true", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestParse_badSegmentsAreParsingErrors(t *testing.T) {
+	for title, vec := range badTestData {
+		t.Run(title, func(t *testing.T) {
+			_, err := Parse(vec.input)
+			var pe *sentence.ParsingError
+			if !errors.As(err, &pe) {
+				t.Fatalf("error should have been a *sentence.ParsingError but was %T (%v)", err, err)
+			}
+		})
+	}
+}
+
+func TestParse_lineTerminators(t *testing.T) {
+	for _, term := range []string{"\r\n", "\n"} {
+		t.Run(fmt.Sprintf("%q", term), func(t *testing.T) {
+			if _, err := Parse("$GPGGA,174800.864,4002.741,N,07618.550,W,1,12,1.0,0.0,M,0.0,M,,*70" + term); err != nil {
+				t.Errorf("parsing a sentence ending in %q failed: %v", term, err)
+			}
+		})
+	}
+}
+
+func TestParse_firstErrorWins(t *testing.T) {
+	tests := map[string]struct {
+		input  string
+		errMsg string
+	}{
+		// Two enum errors: [3] (NorthSouth) and [6] (FixQuality)
+		"Enum Then Enum": {
+			input:  "$GPGGA,174800.864,4002.741,X,07618.550,W,9,12,1.0,0.0,M,0.0,M,,*6E",
+			errMsg: "sentence segment [3] must be parsable as a NorthSouth but was \"X\"",
+		},
+		// An enum error at [3] followed by a float error at [4]
+		"Enum Then Float": {
+			input:  "$GPGGA,174800.864,4002.741,X,bad,W,1,12,1.0,0.0,M,0.0,M,,*27",
+			errMsg: "sentence segment [3] must be parsable as a NorthSouth but was \"X\"",
+		},
+		// A float error at [2] followed by an enum error at [3]
+		"Float Then Enum": {
+			input:  "$GPGGA,174800.864,bad,X,07618.550,W,1,12,1.0,0.0,M,0.0,M,,*1B",
+			errMsg: "sentence segment [2] must be parsable as a float64 but was \"bad\"",
+		},
+	}
+	for title, tt := range tests {
+		t.Run(title, func(t *testing.T) {
+			_, err := Parse(tt.input)
+			if err == nil || err.Error() != tt.errMsg {
+				t.Errorf("error should have been %q but was %v", tt.errMsg, err)
+			}
+		})
 	}
 }
 

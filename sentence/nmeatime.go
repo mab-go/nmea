@@ -30,8 +30,10 @@ func (t NMEATime) String() string {
 }
 
 // parseNMEATime parses a raw NMEA time segment string (format: (h)hmmss[.s[s[s]]]) into an
-// NMEATime without any floating-point conversion. The integer part must be 4–6 digits. If more
-// than three fractional digits are present, the remainder is truncated (not rounded).
+// NMEATime without any floating-point conversion. The integer part must be 4–6 ASCII digits and
+// the fractional part, if present, must be ASCII digits only (signs and other characters are
+// rejected). If more than three fractional digits are present, the remainder is truncated (not
+// rounded).
 func parseNMEATime(s string) (NMEATime, error) {
 	parts := strings.Split(s, ".")
 	if len(parts) > 2 {
@@ -70,17 +72,17 @@ func parseNMEATimeIntPart(intPart string) (hour, minute, second int, err error) 
 	}
 
 	hour, err = strconv.Atoi(hourStr)
-	if err != nil {
+	if err != nil || !allDigits(hourStr) {
 		return 0, 0, 0, fmt.Errorf("invalid hour")
 	}
 
 	minute, err = strconv.Atoi(minuteStr)
-	if err != nil {
+	if err != nil || !allDigits(minuteStr) {
 		return 0, 0, 0, fmt.Errorf("invalid minute")
 	}
 
 	second, err = strconv.Atoi(secondStr)
-	if err != nil {
+	if err != nil || !allDigits(secondStr) {
 		return 0, 0, 0, fmt.Errorf("invalid second")
 	}
 
@@ -89,13 +91,18 @@ func parseNMEATimeIntPart(intPart string) (hour, minute, second int, err error) 
 
 // parseNMEATimeFracPart extracts milliseconds from the split parts of an NMEA time string. If no
 // fractional part is present (len(parts) == 1), it returns 0. If the fractional run is longer than
-// three digits, only the first three are used; the rest are ignored.
+// three digits, only the first three are used; the rest must still be digits but are otherwise
+// ignored.
 func parseNMEATimeFracPart(parts []string) (int, error) {
 	if len(parts) < 2 {
 		return 0, nil
 	}
 
 	fracStr := parts[1]
+	if !allDigits(fracStr) {
+		return 0, fmt.Errorf("invalid fractional seconds")
+	}
+
 	for len(fracStr) < 3 {
 		fracStr += "0"
 	}
@@ -136,4 +143,15 @@ func validateNMEATimeSecond(hour, minute, second int) error {
 	}
 
 	return nil
+}
+
+// allDigits reports whether every byte of s is an ASCII digit. It returns true for "".
+func allDigits(s string) bool {
+	for i := range len(s) {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+
+	return true
 }

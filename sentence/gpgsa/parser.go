@@ -1,64 +1,26 @@
 package gpgsa
 
 import (
-	"fmt"
-
 	"github.com/mab-go/nmea/sentence"
 )
 
 // SegmentParser extends sentence.SegmentParser to provide GPGSA-specific segment parsing methods.
+// Errors from these methods are recorded in the embedded sentence.SegmentParser, so the "first
+// error wins" rule and Err apply to them as well.
 type SegmentParser struct {
 	sentence.SegmentParser
-
-	err error
 }
 
-// Err returns a SegmentParser's error value.
-func (p *SegmentParser) Err() error {
-	err := p.SegmentParser.Err()
-	if err == nil {
-		err = p.err
-	}
-
-	return err
-}
-
-// AsSelectionMode parses the input segment at the specified index as a SelectionMode value. If
-// p.Err() is not nil, this function returns SelectionMode(0) and leaves the error unchanged.
+// AsSelectionMode parses the sentence segment at the specified index as a SelectionMode value. If
+// p.Err() is not nil, this function returns SelectionMode(0) and leaves the error unchanged. An
+// empty segment returns SelectionMode(0) with no error.
 func (p *SegmentParser) AsSelectionMode(i int8) SelectionMode {
-	if p.Err() != nil {
-		return SelectionMode(0)
-	}
-
-	sm, err := SelectionModeString(p.AsString(i))
-	if err != nil {
-		p.err = &sentence.ParsingError{
-			Segment: i,
-			Message: fmt.Sprintf("must be parsable as a SelectionMode but was \"%s\"", p.AsString(i)),
-		}
-
-		return SelectionMode(0)
-	}
-
-	return sm
+	return sentence.AsEnum(&p.SegmentParser, i, "a SelectionMode", SelectionModeString)
 }
 
-// AsFixMode parses the input segment at the specified index as a FixMode value. If p.Err() is not
-// nil, this function returns FixMode(0) and leaves the error unchanged.
+// AsFixMode parses the sentence segment at the specified index as a FixMode value. If p.Err() is
+// not nil, this function returns FixMode(0) and leaves the error unchanged. An empty segment
+// returns FixMode(0) with no error.
 func (p *SegmentParser) AsFixMode(i int8) FixMode {
-	if p.Err() != nil {
-		return FixMode(0)
-	}
-
-	fm, err := FixModeString(p.AsString(i))
-	if err != nil {
-		p.err = &sentence.ParsingError{
-			Segment: i,
-			Message: fmt.Sprintf("must be parsable as a FixMode but was \"%s\"", p.AsString(i)),
-		}
-
-		return FixMode(0)
-	}
-
-	return fm
+	return sentence.AsEnum(&p.SegmentParser, i, "a FixMode", FixModeString)
 }
