@@ -37,6 +37,9 @@ var comparers = map[string]func(mine sentence.NMEASentence, theirs gonmea.Senten
 	"GGA": compareGGA,
 	"GLL": compareGLL,
 	"GSA": compareGSA,
+	"GSV": compareGSV,
+	"RMC": compareRMC,
+	"VTG": compareVTG,
 }
 
 // diff is a difference between the libraries' results for one field (or, for field "(parse)",

@@ -10,8 +10,9 @@
 </p>
 
 A Go library for parsing NMEA 0183 sentences. It verifies checksums and
-decodes GGA, GLL and GSA sentences from any talker (`$GPGGA`, `$GNGGA`, …)
-into typed Go values, with positions in signed decimal degrees.
+decodes the six sentences a GNSS receiver sends by default (GGA, GLL, GSA,
+GSV, RMC and VTG) from any talker (`$GPGGA`, `$GNGGA`, …) into typed Go
+values, with positions in signed decimal degrees.
 
 ---
 
@@ -63,6 +64,9 @@ Requires Go 1.22 or later. The module has no dependencies.
 | `sentence/gga` | GGA      | Fix data: time, position, fix quality, satellite count, HDOP, altitude, DGPS     |
 | `sentence/gll` | GLL      | Geographic position: position, fix time, data status, mode                       |
 | `sentence/gsa` | GSA      | DOP and active satellites: selection mode, fix mode, satellite IDs, PDOP/HDOP/VDOP |
+| `sentence/gsv` | GSV      | Satellites in view: ID, elevation, azimuth and SNR of up to 4 satellites per sentence |
+| `sentence/rmc` | RMC      | Recommended minimum data: time, date, position, speed, course, magnetic variation |
+| `sentence/vtg` | VTG      | Course and speed over ground: true and magnetic course, speed in knots and km/h   |
 
 Every package accepts any talker ID and records it in the `Talker` field.
 

@@ -15,6 +15,9 @@ import (
 	"github.com/mab-go/nmea/sentence/gga"
 	"github.com/mab-go/nmea/sentence/gll"
 	"github.com/mab-go/nmea/sentence/gsa"
+	"github.com/mab-go/nmea/sentence/gsv"
+	"github.com/mab-go/nmea/sentence/rmc"
+	"github.com/mab-go/nmea/sentence/vtg"
 )
 
 // parsers maps each supported sentence formatter to the Parse function of its package.
@@ -22,10 +25,14 @@ var parsers = map[string]func(string) (sentence.NMEASentence, error){
 	"GGA": adapt(gga.Parse),
 	"GLL": adapt(gll.Parse),
 	"GSA": adapt(gsa.Parse),
+	"GSV": adapt(gsv.Parse),
+	"RMC": adapt(rmc.Parse),
+	"VTG": adapt(vtg.Parse),
 }
 
 // Parse parses an NMEA sentence of any supported type, from any talker, and returns a pointer to
-// its typed value: a *gga.GGA, *gll.GLL, or *gsa.GSA. A trailing line terminator is ignored.
+// its typed value: a *gga.GGA, *gll.GLL, *gsa.GSA, *gsv.GSV, *rmc.RMC, or *vtg.VTG. A trailing
+// line terminator is ignored.
 //
 // Parse verifies the framing and checksum of s before it looks at the sentence type, so a corrupted
 // line returns an error that wraps [sentence.ErrMalformedSentence] or

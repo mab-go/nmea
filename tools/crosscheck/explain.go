@@ -12,5 +12,11 @@ func explain(sentenceType string, d diff) string {
 		return "KD1"
 	}
 
+	// KD2: go-nmea accepts a GSV sentence whose satellite fields do not form whole blocks.
+	if sentenceType == "GSV" && d.field == "(parse)" && d.theirs == "ok" &&
+		strings.Contains(d.mine, "must start a satellite block of 4 segments") {
+		return "KD2"
+	}
+
 	return ""
 }

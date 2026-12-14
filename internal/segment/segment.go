@@ -271,6 +271,31 @@ func Enum[T ~int](p *Parser, i int, name string, parse func(string) (T, error)) 
 	return val
 }
 
+// OptionalHexDigit returns segment i, which must be empty or a single hexadecimal digit ("0" to
+// "9", "A" to "F", either case) whose value is within [lo, hi]. NMEA 4.10 uses such digits for its
+// system and signal IDs.
+func (p *Parser) OptionalHexDigit(i int, lo, hi int) sentence.Optional[int] {
+	seg, ok := p.segment(i)
+	if !ok || seg == "" {
+		return sentence.Optional[int]{}
+	}
+
+	v, err := strconv.ParseUint(seg, 16, 8)
+	if len(seg) != 1 || err != nil {
+		p.fail(i, fmt.Sprintf("must be a hexadecimal digit but was %q", seg), nil)
+
+		return sentence.Optional[int]{}
+	}
+
+	if int(v) < lo || int(v) > hi {
+		p.fail(i, intRangeMsg(lo, hi, seg), nil)
+
+		return sentence.Optional[int]{}
+	}
+
+	return sentence.Optional[int]{V: int(v), Valid: true}
+}
+
 // Fail records a *sentence.ParsingError for segment i with message msg (which, like every other
 // message, follows "sentence segment [i] "), unless an error has already been recorded. Use it for
 // rules that span several segments, such as a group of fields that must be present together.
@@ -319,7 +344,17 @@ func (p *Parser) decimal(i int, seg string) (float64, bool) {
 		return 0, false
 	}
 
-	return v, true
+	return positiveZero(v), true
+}
+
+// positiveZero returns v, or +0 if v is -0 (as parsed from "-0" or "-0.0", or negated from 0), so
+// that no zero prints as "-0".
+func positiveZero(v float64) float64 {
+	if v == 0 {
+		return 0
+	}
+
+	return v
 }
 
 // hemisphere implements the value/direction pair rules of Latitude, Longitude, and Signed. value
@@ -352,7 +387,7 @@ func (p *Parser) hemisphere(i, j int, pos, neg string, value func(string) (float
 	case strings.EqualFold(dir, pos):
 		return sentence.Optional[float64]{V: v, Valid: true}
 	case strings.EqualFold(dir, neg):
-		return sentence.Optional[float64]{V: -v, Valid: true}
+		return sentence.Optional[float64]{V: positiveZero(-v), Valid: true}
 	case dir == "":
 		p.fail(j, fmt.Sprintf("must not be empty when segment [%d] is %q", i, seg), nil)
 	default:
