@@ -19,6 +19,9 @@ These are mappings between the two APIs, not differences:
 - **GSA satellite IDs** are compared as numbers: go-nmea keeps the text (`"03"`), mab-go/nmea an
   `int` (`3`).
 - **DGPS fields** of GGA are compared as numbers: go-nmea keeps the text.
+- **GSV satellites** are compared as ID/elevation/azimuth/SNR numbers, in order. go-nmea keeps a
+  block whose four fields are all empty (as zeros), while mab-go/nmea skips it, so go-nmea's
+  all-zero blocks are left out of the comparison.
 
 ## Rules
 
@@ -28,6 +31,14 @@ go-nmea rejects a GGA sentence whose fix quality is 7 (manual input mode) or 8 (
 which NMEA 2.3 added; it accepts only 0 to 6. mab-go/nmea accepts them as `ManualInputFixQuality`
 and `SimulationFixQuality`. In the corpus, the Garmin GPSmap 76S sends fix quality 8 throughout
 its simulator-mode capture.
+
+### KD2: GSV satellite fields that do not form whole blocks
+
+go-nmea accepts a GSV sentence whose satellite fields are not a whole number of 4-field blocks (plus
+an optional signal ID), reading what it can. mab-go/nmea rejects it with a field error at the first
+segment of the partial block, because the fields cannot be assigned to satellites reliably. In the
+corpus, the GPS-320FW cold-boot log has one such line (`$GPGSV,3,3,12,2,40,16,00,090,*72`), which
+its header notes as a malformed sentence with a good checksum.
 
 ## Differences that the corpus does not contain
 
@@ -42,7 +53,15 @@ the line can be reviewed (and a rule added if the difference is deliberate).
 | Latitude or longitude with 60 or more minutes (`4860.000`) | accepts | rejects |
 | Unit letter other than the expected one (GGA altitude `F`) | accepts | rejects |
 | GSA satellite ID `0` | accepts | rejects (IDs start at 1) |
-| GSA system ID `A` to `F` | reads it as hexadecimal | rejects: it reads the field as decimal, as gpsd does |
+| GSA system ID or GSV signal ID of more than one digit (`10`) | reads it as hexadecimal (16) | rejects: NMEA defines a single hexadecimal digit |
+| RMC or VTG course above 360, GSV elevation above 90 or azimuth above 359 | accepts | rejects |
+| RMC or VTG mode letter, or VTG unit letter, that NMEA does not define | accepts | rejects |
+| RMC magnetic variation without its direction (or the reverse) | accepts | rejects, as for coordinates |
+| RMC date that does not exist (`320598`) | accepts | rejects |
+| Negative RMC or VTG speed | accepts | rejects |
+| GSV satellite block with values but no satellite ID | accepts | rejects |
+| GSV sentence with more than 4 satellite blocks | accepts | rejects |
+| GSV message number greater than the number of messages | accepts | rejects |
 | GLL mode letter that NMEA does not define | accepts | rejects |
 | Lower-case sentence (`$gpgga,…`) | rejects | accepts |
 | GLL without the time and status fields (NMEA 1.5) | rejects | accepts |

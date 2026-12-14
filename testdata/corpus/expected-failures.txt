@@ -49,6 +49,8 @@ gpsd/gp-320fw-2019-04-07-coldboot.log:94 checksum bytes dropped or spliced on th
 gpsd/gp-320fw-2019-04-07-coldboot.log:95 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
 gpsd/gp-320fw-2019-04-07-coldboot.log:96 checksum bytes dropped or spliced on the wire, so the checksum no longer matches
 
+gpsd/gp-320fw-2019-04-07-coldboot.log:77 field GSV with a partial satellite block but a valid checksum (the log header notes it as "malformed sentence with good checksum")
+
 # Rayming TN-200 (SiRF-II): an out-of-range placeholder position while it has no fix. The library
 # keeps rejecting it rather than widen the latitude/longitude ranges for every receiver.
 gpsd/tn200-all.log:13 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
@@ -60,3 +62,12 @@ gpsd/tn200-all.log:43 field SiRF-II placeholder position 36000.0000,N,72000.0000
 gpsd/tn200-all.log:52 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
 gpsd/tn200-all.log:61 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
 gpsd/tn200-all.log:70 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
+gpsd/tn200-all.log:15 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
+gpsd/tn200-all.log:21 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
+gpsd/tn200-all.log:27 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
+gpsd/tn200-all.log:33 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
+gpsd/tn200-all.log:39 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
+gpsd/tn200-all.log:48 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
+gpsd/tn200-all.log:57 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
+gpsd/tn200-all.log:66 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix
+gpsd/tn200-all.log:75 field SiRF-II placeholder position 36000.0000,N,72000.0000,E (360/720 degrees) sent with status V before a fix

@@ -113,7 +113,7 @@ var goodTestData = map[string]testVec{
 	},
 	// Scenario: range bounds, literal zero DOPs, an extra trailing field, all in lower case
 	"Range Bounds and Extra Field": {
-		input: strings.ToLower(withChecks("bdgsa,a,3,1,999,,,,,,,,,,,0,0.0,0.00,15,extra")),
+		input: strings.ToLower(withChecks("bdgsa,a,3,1,999,,,,,,,,,,,0,0.0,0.00,f,extra")),
 		expected: GSA{
 			Talker: "BD", SelectionMode: AutomaticSelectionMode, FixMode: Fix3D,
 			PRNs: []int{1, 999},
@@ -150,9 +150,11 @@ var badTestData = map[string]badVec{
 	"Bad VDOP": {input: withField(17, "Inf"), segment: 17,
 		errMsg: "must be a decimal number but was \"Inf\""},
 	"Bad SystemID": {input: withChecks(baseBody + ",X"), segment: 18,
-		errMsg: "must be an integer but was \"X\""},
-	"SystemID Out of Range": {input: withChecks(baseBody + ",16"), segment: 18,
-		errMsg: "must be within [1, 15] but was \"16\""},
+		errMsg: "must be a hexadecimal digit but was \"X\""},
+	"SystemID Out of Range": {input: withChecks(baseBody + ",0"), segment: 18,
+		errMsg: "must be within [1, 15] but was \"0\""},
+	"SystemID of Two Digits": {input: withChecks(baseBody + ",10"), segment: 18,
+		errMsg: "must be a hexadecimal digit but was \"10\""},
 	"Too Few Segments": {input: withChecks("GPGSA,A,3,03,22,06,19,11,14,32,01,28,18,,,1.8,0.8"), segment: 17,
 		errMsg: "is missing (the sentence has 17 segments)"},
 }

@@ -37,12 +37,13 @@ are kept, and no line is added or removed, so line numbers match the originals):
 | `ublox-lea-5q.log` | u-blox LEA-5Q | | 2011-02-02 | 2.3 | GP | yes |
 | `ublox-neo-m9n-nmea.log` | u-blox NEO-M9N | | 2020-07-11 | 4.10+ | GA GB GL GN GP | |
 | `ublox-zed-f9p-nmea.log` | u-blox ZED-F9P (firmware HPG 1.11) | | 2019-04-12 | 4.10+ | GA GB GL GN GP | |
+| `ublox-zed-f9r.log` | u-blox ZED-F9R (firmware HPS 1.30; also UBX and RTCM3 binary) | | 2025-04-11 | 4.11 (hexadecimal signal IDs) | GA GB GL GN GP | |
 | `unicore-um621.log` | Unicore UM621 (loses and regains its fix) | | 2024-06-09 | 4.10+ | GA GB GL GN GP | yes |
 
 "NMEA" is the newest version whose fields the log uses (e.g. a GSA system ID means 4.10 or
-later). Every file has GGA, GSA, GSV and RMC sentences; all but `unicore-um621.log` have GLL, and
-all but `garmin38.log`, `magellan315.log`, `oncore.log`, `quectel-lc29h.log` and
-`unicore-um621.log` have VTG.
+later). Every file has GGA, GSA and GSV sentences; all but `ublox-zed-f9r.log` have RMC; all but
+`ublox-zed-f9r.log` and `unicore-um621.log` have GLL; and all but `garmin38.log`,
+`magellan315.log`, `oncore.log`, `quectel-lc29h.log` and `unicore-um621.log` have VTG.
 
 ## Adding a log
 

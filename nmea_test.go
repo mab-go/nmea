@@ -12,6 +12,9 @@ import (
 	"github.com/mab-go/nmea/sentence/gga"
 	"github.com/mab-go/nmea/sentence/gll"
 	"github.com/mab-go/nmea/sentence/gsa"
+	"github.com/mab-go/nmea/sentence/gsv"
+	"github.com/mab-go/nmea/sentence/rmc"
+	"github.com/mab-go/nmea/sentence/vtg"
 )
 
 // direct parses s with the Parse function of the package for sentenceType.
@@ -25,6 +28,12 @@ func direct(sentenceType, s string) (sentence.NMEASentence, error) {
 		return gll.Parse(s)
 	case "GSA":
 		return gsa.Parse(s)
+	case "GSV":
+		return gsv.Parse(s)
+	case "RMC":
+		return rmc.Parse(s)
+	case "VTG":
+		return vtg.Parse(s)
 	}
 
 	return nil, fmt.Errorf("no package for %q", sentenceType)
@@ -46,6 +55,15 @@ var dispatchTestData = []struct {
 	{input: nmeatest.WithChecksum("GLGSA,A,3,80,71,73,79,69,,,,,,,,1.83,1.09,1.47"), talker: "GL", kind: "GSA"},
 	{input: nmeatest.WithChecksum("GAGSA,A,3,07,08,,,,,,,,,,,1.83,1.09,1.47,3") + "\r\n", talker: "GA", kind: "GSA"},
 	{input: nmeatest.WithChecksum("GBGSA,A,3,201,202,,,,,,,,,,,1.83,1.09,1.47,4"), talker: "GB", kind: "GSA"},
+	{input: "$GPRMC,161229.487,A,3723.2475,N,12158.3416,W,0.13,309.62,120598,,*10", talker: "GP", kind: "RMC"},
+	{input: "$GNRMC,091232.000,A,4813.0535,N,00824.8697,E,0.00,0.00,101015,,,A,V*06", talker: "GN", kind: "RMC"},
+	{input: "$GPVTG,054.7,T,034.4,M,005.5,N,010.2,K*48", talker: "GP", kind: "VTG"},
+	{input: "$GNVTG,,T,,M,0.025,N,0.045,K,A*3B", talker: "GN", kind: "VTG"},
+	{input: "$GPGSV,1,1,00*79", talker: "GP", kind: "GSV"},
+	{input: nmeatest.WithChecksum("GLGSV,3,3,11,86,68,359,45,87,30,276,45,94,68,359,,0"), talker: "GL", kind: "GSV"},
+	{input: "$GBGSV,1,1,04,09,22,048,13,20,15,298,09,25,43,063,08,32,69,319,11,B*02", talker: "GB", kind: "GSV"},
+	{input: nmeatest.WithChecksum("GAGSV,2,1,07,02,14,090,25,07,48,166,38,08,47,060,36,13,11,330,,7"), talker: "GA",
+		kind: "GSV"},
 }
 
 func TestParse_dispatch(t *testing.T) {

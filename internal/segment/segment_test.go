@@ -389,6 +389,57 @@ func TestParser_RequiredInt(t *testing.T) {
 	assertError(t, p, 99, "")
 }
 
+func TestParser_OptionalHexDigit(t *testing.T) {
+	good := map[string]sentence.Optional[int]{"0": some(0), "7": some(7), "a": some(10), "F": some(15), "": {}}
+	for seg, expected := range good {
+		p := mustParse(t, map[int]string{7: seg})
+		if v := p.OptionalHexDigit(7, 0, 15); v != expected {
+			t.Errorf("%q: expected %+v but got %+v", seg, expected, v)
+		}
+
+		assertNoError(t, p)
+	}
+
+	bad := map[string]string{
+		"10": "must be a hexadecimal digit but was \"10\"",
+		"G":  "must be a hexadecimal digit but was \"G\"",
+		"-1": "must be a hexadecimal digit but was \"-1\"",
+		"+1": "must be a hexadecimal digit but was \"+1\"",
+		"0":  "must be within [1, 15] but was \"0\"",
+	}
+	for seg, msg := range bad {
+		p := mustParse(t, map[int]string{7: seg})
+		if v := p.OptionalHexDigit(7, 1, 15); v.Valid {
+			t.Errorf("%q: expected an absent value but got %+v", seg, v)
+		}
+
+		assertError(t, p, 7, "sentence segment [7] "+msg)
+	}
+}
+
+func TestParser_negativeZero(t *testing.T) {
+	inf := math.Inf(1)
+	tests := map[string]func(p *Parser) sentence.Optional[float64]{
+		"-0.0 decimal":  func(p *Parser) sentence.Optional[float64] { return p.OptionalFloat(9, -inf, inf) },
+		"0 with W":      func(p *Parser) sentence.Optional[float64] { return p.Signed(9, 10, 180, "E", "W") },
+		"0000 with S":   func(p *Parser) sentence.Optional[float64] { return p.Latitude(9, 10) },
+		"-0 of Measure": func(p *Parser) sentence.Optional[float64] { return p.Measure(9, 12, "M", 0, inf) },
+	}
+	segs := map[string][2]string{
+		"-0.0 decimal": {"-0.0", ""}, "0 with W": {"0", "W"}, "0000 with S": {"0000.000", "S"}, "-0 of Measure": {"-0", ""},
+	}
+
+	for name, read := range tests {
+		p := mustParse(t, map[int]string{9: segs[name][0], 10: segs[name][1]})
+		v := read(p)
+		assertNoError(t, p)
+
+		if !v.Valid || v.V != 0 || math.Signbit(v.V) {
+			t.Errorf("%s: expected +0 but got %+v (sign bit %v)", name, v, math.Signbit(v.V))
+		}
+	}
+}
+
 // --- Times and dates ---------------------------------------------------------
 
 func TestParser_OptionalTime(t *testing.T) {
@@ -617,6 +668,7 @@ func TestParser_indexBounds(t *testing.T) {
 		"Longitude":     func(p *Parser, i int) { p.Longitude(i, 5) },
 		"Signed":        func(p *Parser, i int) { p.Signed(i, 10, 180, "E", "W") },
 		"Enum":          func(p *Parser, i int) { Enum(p, i, "a testEnum", parseTestEnum) },
+		"HexDigit":      func(p *Parser, i int) { p.OptionalHexDigit(i, 0, 15) },
 	}
 	for name, access := range accessors {
 		for _, i := range []int{-1, math.MinInt, 15, math.MaxInt} {

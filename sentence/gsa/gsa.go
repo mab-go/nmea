@@ -40,8 +40,8 @@ type GSA struct {
 	VDOP sentence.Optional[float64]
 
 	// SystemID identifies the constellation of the satellites in PRNs: 1 (GPS), 2 (GLONASS),
-	// 3 (Galileo), 4 (BeiDou), 5 (QZSS), or 6 (NavIC); IDs up to 15 are accepted. It is element
-	// [18], which was added in NMEA 4.10.
+	// 3 (Galileo), 4 (BeiDou), 5 (QZSS), or 6 (NavIC); IDs up to 15 are accepted. NMEA writes it as
+	// one hexadecimal digit, "1" to "F". It is element [18], which was added in NMEA 4.10.
 	SystemID sentence.Optional[int]
 }
 
@@ -84,7 +84,7 @@ func Parse(s string) (*GSA, error) {
 	gsa.VDOP = p.OptionalFloat(17, 0, inf)
 
 	if p.SegmentCount() > 18 {
-		gsa.SystemID = p.OptionalInt(18, 1, 15)
+		gsa.SystemID = p.OptionalHexDigit(18, 1, 15)
 	}
 
 	if err := p.Err(); err != nil {

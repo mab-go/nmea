@@ -27,7 +27,7 @@ testdata/corpus/
   gpsd/*.log               — real receiver logs from the GPSD project (BSD-2-Clause); emails removed
 internal/
   segment/                 — segment.Parser: splits a sentence and reads typed fields (not public)
-    segment.go             — Parse, Address, Optional*/Required*, Measure, Latitude/Longitude, Signed, Enum
+    segment.go             — Parse, Address, Optional*/Required*, OptionalHexDigit, Measure, Latitude/Longitude, Signed, Enum, Fail
     time.go                — parseNMEATime, parseNMEADate
     segment_test.go / time_test.go
   nmeatest/                — test helpers: WithChecksum, Some, Classify, IsTalker, Check*, AssertCoordinate
@@ -49,6 +49,12 @@ sentence/
     gll.go / gll_test.go
   gsa/                     — GNSS DOP and Active Satellites
     gsa.go / enum.go / enum_gen.go / gsa_test.go
+  gsv/                     — GNSS Satellites in View (one sentence of a group; no enums)
+    gsv.go / gsv_test.go
+  rmc/                     — Recommended Minimum Specific GNSS Data
+    rmc.go / enum.go (NavStatus) / enum_gen.go / rmc_test.go
+  vtg/                     — Course Over Ground and Ground Speed (uses the shared Mode only)
+    vtg.go / vtg_test.go
 tools/
   cover-check.sh           — per-package coverage floor, generated code excluded (make cover:check)
   crosscheck/              — nested module: compares results with adrianmo/go-nmea over the corpus

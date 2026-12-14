@@ -20,7 +20,7 @@ const corpusDir = "testdata/corpus"
 
 // corpusTypes are the sentence types nmea.Parse supports. Every corpus line of one of these types
 // must parse unless it is listed in expected-failures.txt.
-var corpusTypes = map[string]bool{"GGA": true, "GLL": true, "GSA": true}
+var corpusTypes = map[string]bool{"GGA": true, "GLL": true, "GSA": true, "GSV": true, "RMC": true, "VTG": true}
 
 // minCorpusFiles is the number of different logs (receivers) each supported type must come from.
 const minCorpusFiles = 2
