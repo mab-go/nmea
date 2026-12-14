@@ -271,6 +271,13 @@ func Enum[T ~int](p *Parser, i int, name string, parse func(string) (T, error)) 
 	return val
 }
 
+// Fail records a *sentence.ParsingError for segment i with message msg (which, like every other
+// message, follows "sentence segment [i] "), unless an error has already been recorded. Use it for
+// rules that span several segments, such as a group of fields that must be present together.
+func (p *Parser) Fail(i int, msg string) {
+	p.fail(i, msg, nil)
+}
+
 // --- Private -----------------------------------------------------------------
 
 // segment returns segment i. It returns ok == false if an error has already been recorded, or if i
